@@ -3,6 +3,8 @@
   "name": "narco-entertainment-kv-rechner",
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
