@@ -101,6 +101,30 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 .toast{position:fixed;left:50%;bottom:84px;z-index:20;transform:translateX(-50%) translateY(160px);background:var(--plum);color:#f3e7c4;border:1px solid var(--gold);padding:10px 18px;border-radius:99px;transition:transform .25s;text-align:center;max-width:90vw}
 .toast.show{transform:translateX(-50%)}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.kd{position:relative;margin-bottom:14px;padding-bottom:14px;border-bottom:1px dashed var(--line)}
+.klist{list-style:none;margin:4px 0 0;padding:4px;position:absolute;left:0;right:0;z-index:6;background:var(--card);border:2px solid var(--gold);border-radius:12px;max-height:300px;overflow-y:auto;box-shadow:0 14px 30px -12px #2b0f4c}
+.klist li button{width:100%;text-align:left;min-height:48px;border:0;border-radius:8px;background:none;font-weight:500;display:block;padding:6px 12px}
+.klist li button:hover,.klist li button:focus-visible{background:var(--sel)}
+.klist small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.klist .none{padding:10px 12px;color:var(--mute);font-size:14px}
+.kbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.ksel{margin-top:10px;border:2px solid var(--gold);background:var(--sel);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.ksel .kn{font-weight:700;font-size:17px}
+.ksel .kc{font-size:14px;color:var(--ink)}
+.ksel .kb{display:flex;flex-wrap:wrap;gap:8px}
+.ksel .kb button{min-height:40px}
+.ov{position:fixed;inset:0;z-index:10;background:rgba(15,5,30,.6);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+.ov.open{display:flex}
+.dlg{background:var(--card);color:var(--ink);width:min(620px,100%);border-radius:18px;border:2px solid var(--gold);padding:22px}
+.dlg h3{font-family:"Big Shoulders Display",sans-serif;font-size:28px;margin:0 0 4px}
+.kform{display:grid;gap:12px}
+.kform .hint{font-size:13px;color:var(--mute);margin-top:3px}
+.sprow{display:grid;grid-template-columns:minmax(0,1fr) 140px 44px;gap:8px;align-items:end}
+.sprow button{padding:0}
+.dbtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:16px}
+.dbtns .left{margin-right:auto}
+.err{color:#c0264b;font-size:14px;font-weight:700}
+@media(max-width:600px){.sprow{grid-template-columns:minmax(0,1fr) 110px 44px}}
 </style>
 </head>
 <body>
@@ -114,7 +138,13 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
   <section>
     <div class="panel">
       <h2><span class="no">1</span>Wer ist der Kunde?</h2>
-      <p class="sub">Nur der Kundenname ist Pflicht. Der Rest ist optional.</p>
+      <p class="sub">Stammkunde suchen oder einfach unten den Namen eintragen.</p>
+      <div class="kd">
+        <label>Stammkunde suchen<input id="kSearch" placeholder="Name eintippen …" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="kList"></label>
+        <ul id="kList" class="klist" role="listbox" hidden></ul>
+        <div id="kSel" class="ksel" hidden></div>
+        <div class="kbtns"><button type="button" id="kNew">+ Neuen Kunden anlegen</button><span id="kInfo" class="xs"></span></div>
+      </div>
       <div class="grid2">
         <label>Kunde / Firma *<input id="kunde" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
         <label>Ansprechpartner<input id="kontakt" placeholder="Name im RP" autocomplete="off"></label>
@@ -155,6 +185,7 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 
 <div class="bar" id="bar"><div><small>Gesamt</small><br><b id="barTot">$0</b></div><button class="gold" type="button" id="toQuote">Zum Angebot ↓</button></div>
 
+<div class="ov" id="kOv" role="dialog" aria-modal="true" aria-labelledby="kT"><div class="dlg" id="kDlg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -185,6 +216,7 @@ const UN={h:['pro Std.','Std.','Stunde','pro Stunde'],min:['pro Minute','Min.','
  wk:['pro Woche','Woche(n)','Woche','pro Woche'],ab:['pro Abend','Abend(e)','Abend','pro Abend'],st:['pro Stück','Stk.','Stück','pro Stück / pauschal']};
 const ANZ=0.5; /* 50 % Anzahlung auf alles */
 const PLAN=0.1; /* 10 % Planungspauschale auf den Auftragswert */
+const pc=v=>String(Math.round(v*100)/100).replace('.',',');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=v=>'$'+Math.round(v).toLocaleString('de-DE');
@@ -206,11 +238,13 @@ const K=(it,x)=>it.id+':'+x.k;
 const exAct=(it,x)=>!!(x.must||(exOn[K(it,x)]??x.def));
 const exH=(it,x)=>x.must?q(it):Math.max(0,exQ[K(it,x)]??q(it));
 const exCost=(it,x)=>exAct(it,x)?x.p*exH(it,x):0;
-const isFix=it=>it.fa>0&&it.fp>0&&q(it)>=it.fa;
-const baseCost=it=>{const n=q(it);if(!n)return 0;if(it.cust)return n*it.p;if(isFix(it))return it.fp;return it.p1>0?it.p1+(n-1)*it.p:n*it.p};
+let kd=null; /* ausgewählter Stammkunde */
+const spOf=it=>kd&&!it.cust&&kd.sp&&kd.sp[it.n]>0?kd.sp[it.n]:0;
+const isFix=it=>!spOf(it)&&it.fa>0&&it.fp>0&&q(it)>=it.fa;
+const baseCost=it=>{const n=q(it);if(!n)return 0;if(it.cust)return n*it.p;if(spOf(it))return n*spOf(it);if(isFix(it))return it.fp;return it.p1>0?it.p1+(n-1)*it.p:n*it.p};
 const lineTotal=it=>baseCost(it)+(it.ex||[]).reduce((s,x)=>s+exCost(it,x),0);
-const priceTxt=it=>(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
-const calcTxt=it=>{const n=q(it);if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
+const priceTxt=it=>spOf(it)?`<i>★ Sonderpreis ${money(spOf(it))} ${UN[it.u][0]}</i><br><s>${money(it.p1||it.p)}</s> regulär`:(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
+const calcTxt=it=>{const n=q(it);if(spOf(it))return `${n} × ${money(spOf(it))} (Sonderpreis)`;if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
 const parts=it=>{
   if(it.cust)return [{id:it.id,cust:1,name:it.n,qty:`${it.qn} Stk.`,calc:`${it.qn} × ${money(it.p)}`,amt:baseCost(it),note:'Sonderleistung'}];
   const n=q(it),r=[{id:it.id,name:it.n+(isFix(it)?' (Festpreis)':''),qty:isFix(it)?'ganzer Abend':`${n} ${UN[it.u][1]}`,calc:calcTxt(it),amt:baseCost(it),note:it.note}];
@@ -257,11 +291,12 @@ function renderList(){
 
 function calc(){
   const sel=items.filter(i=>q(i)>0).concat(customs.map(c=>({...c,cust:1})));
-  const serv=sel.reduce((s,i)=>s+lineTotal(i),0), plan=serv*PLAN, sub=serv+plan;
-  const rab=sub*num('rabatt')/100, exp=(sub-rab)*num('express')/100;
-  const tot=sub-rab+exp;
-  const adv=tot*ANZ;
-  return {sel,serv,plan,sub,rab,exp,tot,adv,later:tot-adv};
+  const pP=kd?kd.planung:PLAN*100, aP=kd?kd.anzahlung:ANZ*100, kP=kd?kd.rabatt:0;
+  const serv=sel.reduce((s,i)=>s+lineTotal(i),0), plan=serv*pP/100, sub=serv+plan;
+  const krab=sub*kP/100, rab=(sub-krab)*num('rabatt')/100, exp=(sub-krab-rab)*num('express')/100;
+  const tot=sub-krab-rab+exp;
+  const adv=tot*aP/100;
+  return {sel,serv,plan,sub,krab,rab,exp,tot,adv,later:tot-adv,pP,aP,kP};
 }
 function nr(){const n=new Date(),d=''+n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');return 'KV-'+d+'-'+(($('kunde').value.trim().replace(/\s/g,'').slice(0,3)||'XXX').toUpperCase())}
 
@@ -271,11 +306,12 @@ function renderQuote(){
   $('total').textContent=$('barTot').textContent=money(r.tot);
   $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
     :'<li class="empty">Noch leer. Wähle links bei Schritt 2 eine Leistung aus.</li>';
-  const s=[['Leistungen',money(r.serv)],['Planungspauschale 10 %','+ '+money(r.plan)],['Zwischensumme',money(r.sub)]];
+  const s=[['Leistungen',money(r.serv)],[`Planungspauschale ${pc(r.pP)} %`,'+ '+money(r.plan)],['Zwischensumme',money(r.sub)]];
+  if(r.krab)s.push([`Stammkundenrabatt ${pc(r.kP)} %`,'− '+money(r.krab)]);
   if(r.rab)s.push([`Rabatt ${num('rabatt')} %`,'− '+money(r.rab)]);
   if(r.exp)s.push([`Express-Zuschlag ${num('express')} %`,'+ '+money(r.exp)]);
   $('sum').innerHTML=r.sel.length?s.map(([l,v])=>`<div><span>${l}</span><b>${v}</b></div>`).join('')+`<div class="tot"><span>Gesamt</span><b>${money(r.tot)}</b></div>`+
-   `<div><span>Anzahlung 50 % (vorab)</span><b>${money(r.adv)}</b></div><div><span>Restbetrag</span><b>${money(r.later)}</b></div>`:'';
+   `<div><span>Anzahlung ${pc(r.aP)} % (vorab)</span><b>${money(r.adv)}</b></div><div><span>Restbetrag</span><b>${money(r.later)}</b></div>`:'';
   const miss=[];if(!r.sel.length)miss.push('mindestens eine Leistung');if(!$('kunde').value.trim())miss.push('den Kundennamen');
   $('miss').hidden=!miss.length;$('miss').textContent=miss.length?'Für das PDF fehlt noch: '+miss.join(' und ')+'.':'';
 }
@@ -311,11 +347,108 @@ $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 fields.forEach(k=>$(k).addEventListener('input',()=>{renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  qty={};exOn={};exQ={};customs=[];['kunde','kontakt','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
+  qty={};exOn={};exQ={};customs=[];kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
 const dateTxt=()=>$('datum').value?new Date($('datum').value+'T12:00').toLocaleDateString('de-DE'):'-';
+
+
+/* ---------- Stammkunden ---------- */
+/* Gemeinsamer Speicher: Google-Tabelle über Apps-Script-Web-App. Leer = nur auf diesem Gerät. */
+const KUNDEN_API='';
+let kunden=[],kLoaded=false;
+const kNorm=k=>({id:String(k.id||''),name:String(k.name||'').trim(),kontakt:String(k.kontakt||''),rabatt:Math.max(0,+k.rabatt||0),
+  planung:(k.planung===''||k.planung==null||isNaN(+k.planung))?10:Math.max(0,+k.planung),anzahlung:(k.anzahlung===''||k.anzahlung==null||isNaN(+k.anzahlung))?50:Math.max(0,Math.min(100,+k.anzahlung)),
+  sp:(k.sp&&typeof k.sp==='object')?k.sp:{},notiz:String(k.notiz||'')});
+const kSort=()=>kunden.sort((a,b)=>a.name.localeCompare(b.name,'de'));
+function kSetInfo(t){$('kInfo').textContent=t}
+async function kLoad(){
+  if(!KUNDEN_API){kunden=(load('narco5-kunden',[])||[]).map(kNorm);kLoaded=true;kSort();kSetInfo(kunden.length+' Kunden · nur auf diesem Gerät gespeichert');kRestore();return}
+  kSetInfo('Kundenliste wird geladen …');
+  const to=setTimeout(()=>{if(!kLoaded)kSetInfo('Kundenliste lädt nicht – Internet prüfen.')},10000);
+  try{const r=await fetch(KUNDEN_API,{cache:'no-store'});const d=await r.json();kunden=(Array.isArray(d)?d:[]).map(kNorm).filter(k=>k.id&&k.name);kLoaded=true;kSort();
+    kSetInfo(kunden.length+' Stammkunden');kRestore()}
+  catch(e){kSetInfo('Kundenliste konnte nicht geladen werden.')}finally{clearTimeout(to)}
+}
+async function kSave(k,del){
+  if(!KUNDEN_API){if(del)kunden=kunden.filter(x=>x.id!==k.id);else{const i=kunden.findIndex(x=>x.id===k.id);if(i>=0)kunden[i]=k;else kunden.push(k)}
+    kSort();save('narco5-kunden',kunden);kSetInfo(kunden.length+' Kunden · nur auf diesem Gerät gespeichert');return true}
+  try{const r=await fetch(KUNDEN_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(del?{action:'delete',id:k.id}:{action:'save',...k})});
+    const d=await r.json();if(!Array.isArray(d))throw 0;kunden=d.map(kNorm).filter(x=>x.id&&x.name);kSort();kSetInfo(kunden.length+' Stammkunden');return true}
+  catch(e){toast('Speichern fehlgeschlagen – bitte nochmal versuchen');return false}
+}
+function kCond(k){const c=[];if(k.rabatt)c.push(pc(k.rabatt)+' % Rabatt');if(k.planung!==10)c.push('Planung '+pc(k.planung)+' %');if(k.anzahlung!==50)c.push('Anzahlung '+pc(k.anzahlung)+' %');
+  const n=Object.keys(k.sp).filter(x=>k.sp[x]>0).length;if(n)c.push(n+' Sonderpreis'+(n>1?'e':''));return c.length?c.join(' · '):'Standardkonditionen'}
+function kRenderList(){
+  const t=$('kSearch').value.trim().toLowerCase();
+  const m=kunden.filter(k=>!t||k.name.toLowerCase().includes(t)||k.kontakt.toLowerCase().includes(t)).slice(0,30);
+  $('kList').innerHTML=!kLoaded?'<li class="none">Wird geladen …</li>':m.length?m.map(k=>`<li role="option"><button type="button" data-kid="${esc(k.id)}">${esc(k.name)}<small>${esc(k.kontakt?k.kontakt+' · ':'')}${esc(kCond(k))}</small></button></li>`).join(''):`<li class="none">${kunden.length?'Kein Kunde gefunden.':'Noch keine Stammkunden angelegt.'}</li>`;
+  $('kList').hidden=false;$('kSearch').setAttribute('aria-expanded','true');
+}
+function kHide(){$('kList').hidden=true;$('kSearch').setAttribute('aria-expanded','false')}
+function kRenderSel(){
+  const b=$('kSel');if(!kd){b.hidden=true;b.innerHTML='';return}
+  const sp=Object.keys(kd.sp).filter(x=>kd.sp[x]>0).map(x=>`${esc(x)}: ${money(kd.sp[x])}`).join(', ');
+  b.hidden=false;b.innerHTML=`<div class="kn">★ ${esc(kd.name)}</div><div class="kc">${esc(kCond(kd))}${sp?'<br>Sonderpreise: '+sp:''}${kd.notiz?'<br><i>'+esc(kd.notiz)+'</i>':''}</div>
+   <div class="kb"><button type="button" data-kedit>Konditionen bearbeiten</button><button type="button" data-kclear>Kunde abwählen</button></div>`;
+}
+function kSelect(k){kd=k;save('narco5-kd',k?k.id:'');if(k){$('kunde').value=k.name;if(k.kontakt)$('kontakt').value=k.kontakt}
+  $('kSearch').value='';kHide();kRenderSel();update();if(k)toast(`${k.name} ausgewählt ✓`)}
+function kRestore(){const id=load('narco5-kd','');if(id&&!kd){const k=kunden.find(x=>x.id===id);if(k){kd=k;kRenderSel();update()}}
+  else if(kd){const k=kunden.find(x=>x.id===kd.id);kd=k||null;kRenderSel();update()}}
+$('kSearch').addEventListener('input',kRenderList);
+$('kSearch').addEventListener('focus',kRenderList);
+$('kSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const b=$('kList').querySelector('[data-kid]');if(b)b.click()}if(e.key==='Escape')kHide()});
+document.addEventListener('click',e=>{if(!e.target.closest('.kd'))kHide()});
+$('kList').addEventListener('click',e=>{const b=e.target.closest('[data-kid]');if(b)kSelect(kunden.find(k=>k.id===b.dataset.kid))});
+$('kSel').addEventListener('click',e=>{if(e.target.closest('[data-kclear]')){kSelect(null);toast('Kunde abgewählt')}if(e.target.closest('[data-kedit]'))kForm(kd)});
+$('kNew').onclick=()=>kForm(null);
+const kOv=$('kOv'),kDlg=$('kDlg');
+function kClose(){kOv.classList.remove('open');document.body.style.overflow=''}
+kOv.addEventListener('click',e=>{if(e.target===kOv)kClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&kOv.classList.contains('open'))kClose()});
+function spRow(n,v){return `<div class="sprow"><label>Leistung<select data-spn>${items.map(i=>`<option${i.n===n?' selected':''}>${esc(i.n)}</option>`).join('')}</select></label>
+  <label>Preis in $<input data-spv type="number" min="0" step="1000" inputmode="numeric" value="${v||''}" placeholder="z. B. 80000"></label><button type="button" data-sprm aria-label="Sonderpreis entfernen">✕</button></div>`}
+function kForm(k){
+  const isNew=!k;k=k||kNorm({});
+  kDlg.innerHTML=`<h3 id="kT">${isNew?'Neuen Kunden anlegen':'Kunde bearbeiten'}</h3>
+   <p class="sub">${KUNDEN_API?'Der Kunde ist danach für alle sichtbar.':'Achtung: Der Kunde wird nur auf diesem Gerät gespeichert.'}</p>
+   <form class="kform" id="kF" novalidate>
+    <label>Kunde / Firma *<input name="name" value="${esc(k.name)}" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
+    <label>Ansprechpartner<input name="kontakt" value="${esc(k.kontakt)}" placeholder="Name im RP" autocomplete="off"></label>
+    <div class="grid2">
+     <label>Rabatt in %<input name="rabatt" type="number" min="0" max="100" inputmode="decimal" value="${k.rabatt||''}" placeholder="0"><div class="hint">Gilt auf den ganzen Auftrag.</div></label>
+     <label>Planungspauschale in %<input name="planung" type="number" min="0" max="100" inputmode="decimal" value="${k.planung}"><div class="hint">Standard: 10</div></label>
+     <label>Anzahlung in %<input name="anzahlung" type="number" min="0" max="100" inputmode="decimal" value="${k.anzahlung}"><div class="hint">Standard: 50</div></label>
+    </div>
+    <div><b>Sonderpreise (optional)</b><div class="hint">Fester Preis pro Einheit für einzelne Leistungen, statt des normalen Preises.</div>
+     <div id="spBox">${Object.keys(k.sp).filter(x=>k.sp[x]>0).map(x=>spRow(x,k.sp[x])).join('')}</div>
+     <button type="button" id="spAdd" style="margin-top:8px">+ Sonderpreis hinzufügen</button></div>
+    <label>Notiz<input name="notiz" value="${esc(k.notiz)}" placeholder="z. B. zahlt immer pünktlich" autocomplete="off"></label>
+    <p class="err" id="kErr" hidden></p>
+    <div class="dbtns">${isNew?'':'<button type="button" class="link left" data-kdel>Kunde löschen</button>'}<button type="button" data-kcancel>Abbrechen</button><button type="submit" class="gold" id="kSave">Speichern</button></div>
+   </form>`;
+  kOv.classList.add('open');document.body.style.overflow='hidden';kOv.scrollTop=0;
+  const f=$('kF');if(isNew)f.name.focus();
+  $('spAdd').onclick=()=>{$('spBox').insertAdjacentHTML('beforeend',spRow(items[0].n,''));$('spBox').lastElementChild.querySelector('select').focus()};
+  f.addEventListener('click',async e=>{
+    if(e.target.closest('[data-sprm]')){e.target.closest('.sprow').remove();return}
+    if(e.target.closest('[data-kcancel]')){kClose();return}
+    const d=e.target.closest('[data-kdel]');if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='Wirklich löschen? Nochmal tippen';return}
+      if(await kSave(k,true)){if(kd&&kd.id===k.id)kSelect(null);kClose();toast('Kunde gelöscht')}}
+  });
+  f.onsubmit=async e=>{e.preventDefault();
+    const name=f.name.value.trim();if(!name){$('kErr').hidden=false;$('kErr').textContent='Bitte einen Namen eintragen.';f.name.focus();return}
+    if(kunden.some(x=>x.id!==k.id&&x.name.toLowerCase()===name.toLowerCase())){$('kErr').hidden=false;$('kErr').textContent='Diesen Kunden gibt es schon. Bitte in der Suche auswählen.';return}
+    const sp={};f.querySelectorAll('.sprow').forEach(r=>{const v=parseFloat(r.querySelector('[data-spv]').value);if(v>0)sp[r.querySelector('[data-spn]').value]=v});
+    const nk=kNorm({id:k.id||('k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),name,kontakt:f.kontakt.value.trim(),rabatt:f.rabatt.value,planung:f.planung.value,anzahlung:f.anzahlung.value,sp,notiz:f.notiz.value.trim()});
+    const b=$('kSave');b.disabled=true;b.textContent='Speichert …';
+    if(await kSave(nk,false)){kClose();kSelect(kunden.find(x=>x.id===nk.id)||nk);toast(isNew?`${name} angelegt ✓`:'Gespeichert ✓')}
+    else{b.disabled=false;b.textContent='Speichern'}
+  };
+}
+kLoad();
 
 /* ---------- Discord-Text ---------- */
 $('copy').onclick=async()=>{
@@ -324,11 +457,12 @@ $('copy').onclick=async()=>{
    `Kunde: ${$('kunde').value||'–'}${$('kontakt').value?' ('+$('kontakt').value+')':''}`,
    `Anlass: ${$('art').value} · ${dateTxt()} · ${$('ort').value||'Ort offen'}`,'',
    ...r.sel.flatMap(parts).map(p=>`• ${p.name} – ${p.qty} (${p.calc}): ${money(p.amt)}${p.note?` _(${p.note})_`:''}`),'',
-   `Leistungen: ${money(r.serv)}`,`Planungspauschale (10 %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`,
+   `Leistungen: ${money(r.serv)}`,`Planungspauschale (${pc(r.pP)} %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`,
+   r.krab?`Stammkundenrabatt (${pc(r.kP)} %): −${money(r.krab)}`:null,
    r.rab?`Rabatt (${num('rabatt')} %): −${money(r.rab)}`:null,
    r.exp?`Express-Zuschlag (${num('express')} %): +${money(r.exp)}`:null,
    `**Gesamt: ${money(r.tot)}**`,
-   `Anzahlung 50 % (vorab): ${money(r.adv)}`,`Restbetrag: ${money(r.later)}`,'',
+   `Anzahlung ${pc(r.aP)} % (vorab): ${money(r.adv)}`,`Restbetrag: ${money(r.later)}`,'',
    '_Unverbindlicher Kostenvoranschlag. Änderungen nach Absprache vorbehalten._',
    $('bearb').value?`Erstellt von: ${$('bearb').value}`:null].filter(l=>l!==null).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Text kopiert ✓ – jetzt in Discord einfügen')}catch(e){toast('Kopieren wurde vom Browser blockiert')}
@@ -375,15 +509,16 @@ function buildPdf(){
   if(y>215){doc.addPage();y=30}
   const sx=112,row=(l,v,b)=>{doc.setFont('helvetica',b?'bold':'normal');T(l,sx,y);T(v,W-M-3,y,{align:'right'});y+=6};
   doc.setFontSize(10);doc.setTextColor(...INK);
-  row('Summe Leistungen',pm(r.serv));row('Planungspauschale (10 %)','+ '+pm(r.plan));row('Zwischensumme',pm(r.sub),true);
+  row('Summe Leistungen',pm(r.serv));row(`Planungspauschale (${pc(r.pP)} %)`,'+ '+pm(r.plan));row('Zwischensumme',pm(r.sub),true);
+  if(r.krab)row(`Stammkundenrabatt (${pc(r.kP)} %)`,'- '+pm(r.krab));
   if(r.rab)row(`Rabatt (${num('rabatt')} %)`,'- '+pm(r.rab));
   if(r.exp)row(`Express-Zuschlag (${num('express')} %)`,'+ '+pm(r.exp));
   y+=1;doc.setFillColor(...PL);doc.rect(sx-4,y-5.5,W-M-sx+4,10,'F');doc.setTextColor(...GD);doc.setFontSize(12);
   doc.setFont('helvetica','bold');T('Gesamt',sx,y+1);T(pm(r.tot),W-M-3,y+1,{align:'right'});y+=12;
   doc.setFontSize(10);doc.setTextColor(...INK);
-  row('Anzahlung 50 % (vorab)',pm(r.adv),true);row('Restbetrag',pm(r.later));
+  row(`Anzahlung ${pc(r.aP)} % (vorab)`,pm(r.adv),true);row('Restbetrag',pm(r.later));
   doc.setFontSize(8.5);doc.setTextColor(...MU);doc.setFont('helvetica','normal');
-  T(doc.splitTextToSize('Dieser Kostenvoranschlag ist unverbindlich. Änderungen nach Absprache vorbehalten. Vor Leistungsbeginn ist eine Anzahlung in Höhe von 50 % des Gesamtbetrags fällig.',W-2*M),M,276);
+  T(doc.splitTextToSize('Dieser Kostenvoranschlag ist unverbindlich. Änderungen nach Absprache vorbehalten. Vor Leistungsbeginn ist eine Anzahlung in Höhe von '+pc(r.aP)+' % des Gesamtbetrags fällig.',W-2*M),M,276);
   const pages=doc.getNumberOfPages();
   for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFillColor(...GD);doc.rect(0,288,W,1,'F');doc.setFontSize(8);doc.setTextColor(...MU);
     T('NARCO ENTERTAINMENT · Events & Dienstleistungen',M,293);T(`Seite ${p} von ${pages}`,W-M,293,{align:'right'})}
