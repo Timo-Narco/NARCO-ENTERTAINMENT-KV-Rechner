@@ -112,9 +112,12 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 .ksel[hidden]{display:none}
 textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:4px;resize:vertical;min-height:80px}
 textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
+.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;min-height:44px;cursor:pointer}
 .plog{list-style:none;margin:14px 0 0;padding:0}
 .plog li{border-left:3px solid var(--gold);background:var(--sel);border-radius:0 10px 10px 0;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
 .plog .pm{font-size:13px;color:var(--mute);font-weight:700}
+.plog .pint{display:inline-block;margin-left:6px;font-size:12px;color:#7a5300;background:#fff3d6;border:1px solid #f0d38a;border-radius:99px;padding:1px 8px}
+.plog .pb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .plog .pt{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere}
 .plog button{min-height:34px;padding:0 10px;font-size:13px;font-weight:500}
 .plog .none{border:0;background:none;color:var(--mute);display:block;padding:0}
@@ -196,9 +199,10 @@ textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
 
     <div class="panel">
       <h2>📝 Notizen &amp; Gesprächsprotokoll</h2>
-      <p class="sub">Erscheint im PDF (nicht im Discord-Text) und wird mit dem Angebot im Archiv gespeichert.</p>
+      <p class="sub">Einträge erscheinen im PDF, außer sie sind als <b>„nur intern“</b> markiert. Im Discord-Text erscheinen sie nie. Alles wird mit dem Angebot im Archiv gespeichert.</p>
       <label>Neuer Eintrag<textarea id="pTxt" rows="3" placeholder="z. B. Kunde wünscht goldene Deko, ruft morgen wegen Uhrzeit zurück …"></textarea></label>
-      <div class="dbtns" style="justify-content:flex-start;margin-top:10px"><button type="button" class="gold" id="pAdd">+ Eintrag hinzufügen</button><span class="xs" id="pHint"></span></div>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="pInt"> Nur intern (erscheint nicht im PDF)</label>
+      <div class="dbtns" style="justify-content:flex-start;margin-top:6px"><button type="button" class="gold" id="pAdd">+ Eintrag hinzufügen</button><span class="xs" id="pHint"></span></div>
       <ul class="plog" id="pList"></ul>
     </div>
   </section>
@@ -630,15 +634,16 @@ aDlg.addEventListener('click',async e=>{
 
 /* ---------- Notizen & Gesprächsprotokoll ---------- */
 function pRender(){
-  $('pList').innerHTML=prot.length?prot.slice().reverse().map(e=>`<li><span class="pm">${esc(new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))} Uhr${e.ma?' · '+esc(e.ma):''}</span><button type="button" data-pdel="${esc(e.id)}">Löschen</button><div class="pt">${esc(e.txt)}</div></li>`).join('')
+  $('pList').innerHTML=prot.length?prot.slice().reverse().map(e=>`<li><span class="pm">${esc(new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))} Uhr${e.ma?' · '+esc(e.ma):''}${e.int?' <span class="pint">🔒 nur intern</span>':''}</span><span class="pb"><button type="button" data-pint="${esc(e.id)}">${e.int?'Im PDF zeigen':'Nur intern'}</button><button type="button" data-pdel="${esc(e.id)}">Löschen</button></span><div class="pt">${esc(e.txt)}</div></li>`).join('')
     :'<li class="none">Noch keine Einträge.</li>';
 }
 $('pAdd').onclick=()=>{const t=$('pTxt').value.trim();if(!t){toast('Bitte erst etwas eintragen');$('pTxt').focus();return}
-  prot.push({id:'p'+Date.now().toString(36),t:new Date().toISOString(),ma:$('bearb').value,txt:t.slice(0,4000)});$('pTxt').value='';pRender();renderQuote();persist();
+  prot.push({id:'p'+Date.now().toString(36),t:new Date().toISOString(),ma:$('bearb').value,int:$('pInt').checked,txt:t.slice(0,4000)});$('pTxt').value='';$('pInt').checked=false;pRender();renderQuote();persist();
   toast(curNr?'Eintrag hinzugefügt – beim Speichern ins Archiv übernommen':'Eintrag hinzugefügt ✓')};
 $('pTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('pAdd').click()}});
 $('pHint').textContent='Tipp: Strg + Enter fügt den Eintrag hinzu. Name und Uhrzeit werden automatisch ergänzt.';
-$('pList').addEventListener('click',e=>{const b=e.target.closest('[data-pdel]');if(!b)return;
+$('pList').addEventListener('click',e=>{const ib=e.target.closest('[data-pint]');if(ib){const x=prot.find(y=>y.id===ib.dataset.pint);if(x){x.int=!x.int;pRender();renderQuote();persist()}return}
+  const b=e.target.closest('[data-pdel]');if(!b)return;
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Wirklich?';return}
   prot=prot.filter(x=>x.id!==b.dataset.pdel);pRender();renderQuote();persist()});
 pRender();
@@ -711,11 +716,12 @@ function buildPdf(){
   doc.setFontSize(10);doc.setTextColor(...INK);
   row(`Anzahlung ${pc(r.aP)} % (vorab)`,pm(r.adv),true);row('Restbetrag',pm(r.later));
   doc.setFontSize(8.5);doc.setTextColor(...MU);doc.setFont('helvetica','normal');
-  if(prot.length){
+  const pdfProt=prot.filter(e=>!e.int);
+  if(pdfProt.length){
     y+=8;if(y>250){doc.addPage();y=24}
     doc.setDrawColor(...GD);doc.setLineWidth(.4);doc.line(M,y-5,W-M,y-5);
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);T('Notizen & Gesprächsprotokoll',M,y+1);y+=8;
-    prot.forEach(e=>{
+    pdfProt.forEach(e=>{
       const kopf=new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr'+(e.ma?' · '+e.ma:'');
       doc.setFont('helvetica','normal');doc.setFontSize(9.5);const z=doc.splitTextToSize(pdfSafe(e.txt),W-2*M-6);
       let i=0;
