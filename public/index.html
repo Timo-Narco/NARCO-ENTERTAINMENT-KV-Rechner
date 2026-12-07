@@ -173,7 +173,7 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
         <label>Ansprechpartner<input id="kontakt" placeholder="Name im RP" autocomplete="off"></label>
         <label>Telefonnr. Ansprechpartner<input id="telefon" type="tel" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
         <label>Anlass<select id="art"></select></label>
-        <label>Datum des Events<input id="datum" type="date"></label>
+        <label>Datum &amp; Uhrzeit des Events<input id="datum" type="datetime-local" step="900"></label>
         <label>Ort / Treffpunkt<input id="ort" placeholder="z. B. Del Perro Pier" autocomplete="off"></label>
         <label>Dein Name (Mitarbeiter)<select id="bearb"><option value="">Bitte auswählen …</option></select><span class="xs" id="maTel"></span></label>
       </div>
@@ -237,10 +237,12 @@ const DEF=[
  {c:'Werbung & Druck',n:'Visitenkarte',u:'st',p:450000,note:'Bei mehreren Visitenkarten individuelles Angebot'},
  {c:'Werbung & Druck',n:'Flyer (mit Import aufs Handy)',u:'st',p:650000},
  {c:'Werbung & Druck',n:'Flyer animiert',u:'st',p:850000},
- {c:'Werbung & Druck',n:'Werbetafel',u:'wk',p:1000000,note:'Exkl. Flyer. Bei mehreren Wochen individueller Rabatt'}];
+ {c:'Werbung & Druck',n:'Werbetafel',u:'tg',p:1000000,start:7,note:'Exkl. Flyer. Wochenpreis, kürzere Buchung wird anteilig pro Tag berechnet. Bei mehreren Wochen individueller Rabatt'}];
 const ARTEN=['Party','Firmenfeier','Hochzeit','Geburtstag','Konzert','Eröffnung','Werbekampagne','Transfer / Fahrt','Sonstiges'];
 /* [Preis-Text, Kurz-Einheit, 1 Einheit, Auswahl-Text] */
-const UN={h:['pro Std.','Std.','Stunde','pro Stunde'],min:['pro Minute','Min.','Minute','pro Minute'],w:['pro Wende','Wende(n)','Wende','pro Wende (z. B. Helikopter)'],
+/* altes Format (nur Datum) in Datum+Uhrzeit umwandeln */
+const normDT=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v+'T00:00':(v||'');
+const UN={tg:['pro Woche','Tag(e)','Tag','pro Woche (tageweise anteilig)'],h:['pro Std.','Std.','Stunde','pro Stunde'],min:['pro Minute','Min.','Minute','pro Minute'],w:['pro Wende','Wende(n)','Wende','pro Wende (z. B. Helikopter)'],
  wk:['pro Woche','Woche(n)','Woche','pro Woche'],ab:['pro Abend','Abend(e)','Abend','pro Abend'],st:['pro Stück','Stk.','Stück','pro Stück / pauschal']};
 const ANZ=0.5; /* 50 % Anzahlung auf alles */
 const PLAN=0.1; /* 10 % Planungspauschale auf den Auftragswert */
@@ -264,7 +266,7 @@ $('bearb').addEventListener('change',maShow);
 const fields=['kunde','kontakt','telefon','art','datum','ort','bearb','rabatt','express'];
 $('art').innerHTML=ARTEN.map(a=>`<option>${esc(a)}</option>`).join('');
 const f0=load('narco3-form',{});
-fields.forEach(k=>{if(f0[k]!=null&&$(k))$(k).value=f0[k]});
+fields.forEach(k=>{if(f0[k]!=null&&$(k))$(k).value=k==='datum'?normDT(f0[k]):f0[k]});
 if(+$('rabatt').value||+$('express').value)$('disc').open=true;
 maShow();
 const num=id=>Math.max(0,parseFloat($(id).value)||0);
@@ -276,13 +278,15 @@ const exCost=(it,x)=>exAct(it,x)?x.p*exH(it,x):0;
 let kd=null; /* ausgewählter Stammkunde */
 const spOf=it=>kd&&!it.cust&&kd.sp&&kd.sp[it.n]>0?kd.sp[it.n]:0;
 const isFix=it=>!spOf(it)&&it.fa>0&&it.fp>0&&q(it)>=it.fa;
-const baseCost=it=>{const n=q(it);if(!n)return 0;if(it.cust)return n*it.p;if(spOf(it))return n*spOf(it);if(isFix(it))return it.fp;return it.p1>0?it.p1+(n-1)*it.p:n*it.p};
+const baseCost=it=>{const n=q(it);if(!n)return 0;if(it.cust)return n*it.p;if(it.u==='tg')return n*(spOf(it)||it.p)/7;if(spOf(it))return n*spOf(it);if(isFix(it))return it.fp;return it.p1>0?it.p1+(n-1)*it.p:n*it.p};
 const lineTotal=it=>baseCost(it)+(it.ex||[]).reduce((s,x)=>s+exCost(it,x),0);
-const priceTxt=it=>spOf(it)?`<i>★ Sonderpreis ${money(spOf(it))} ${UN[it.u][0]}</i><br><s>${money(it.p1||it.p)}</s> regulär`:(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
-const calcTxt=it=>{const n=q(it);if(spOf(it))return `${n} × ${money(spOf(it))} (Sonderpreis)`;if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
+const wTxt=n=>{const w=Math.floor(n/7),d=n%7;return [w?w+(w>1?' Wochen':' Woche'):'',d?d+(d>1?' Tage':' Tag'):''].filter(Boolean).join(' + ')};
+const priceTxt=it=>it.u==='tg'?`${money(spOf(it)||it.p)} pro Woche${spOf(it)?' (Sonderpreis)':''}<br><i>Tageweise buchbar: ${money((spOf(it)||it.p)/7)} pro Tag</i>`:spOf(it)?`<i>★ Sonderpreis ${money(spOf(it))} ${UN[it.u][0]}</i><br><s>${money(it.p1||it.p)}</s> regulär`:(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
+const calcTxt=it=>{const n=q(it);if(it.u==='tg'){const P=spOf(it)||it.p;return n%7===0?`${n/7} × ${money(P)} pro Woche`:`${n} Tage × ${money(P/7)} (anteilig von ${money(P)} pro Woche)`}if(spOf(it))return `${n} × ${money(spOf(it))} (Sonderpreis)`;if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
+const qText=it=>it.u==='tg'?`${q(it)} ${q(it)===1?'Tag':'Tage'}${q(it)>=7?' ('+wTxt(q(it))+')':''}`:`${q(it)} ${UN[it.u][1]}`;
 const parts=it=>{
   if(it.cust)return [{id:it.id,cust:1,free:!(it.p>0),name:it.n,qty:`${it.qn} Stk.`,calc:it.p>0?`${it.qn} × ${money(it.p)}`:'kostenlos',amt:baseCost(it),note:'Sonderleistung'}];
-  const n=q(it),r=[{id:it.id,name:it.n+(isFix(it)?' (Festpreis)':''),qty:isFix(it)?'ganzer Abend':`${n} ${UN[it.u][1]}`,calc:calcTxt(it),amt:baseCost(it),note:it.note}];
+  const n=q(it),r=[{id:it.id,name:it.n+(isFix(it)?' (Festpreis)':''),qty:isFix(it)?'ganzer Abend':qText(it),calc:calcTxt(it),amt:baseCost(it),note:it.note}];
   it.ex.forEach(x=>{const h=exH(it,x);if(exAct(it,x)&&h>0)r.push({id:it.id,sub:1,name:`${x.n} für ${it.n}`,qty:`${h} Std.`,calc:`${h} × ${money(x.p)}`,amt:exCost(it,x),note:''})});return r};
 const clampQ=(it,v)=>{v=Math.max(0,Math.floor(v)||0);return it.max?Math.min(it.max,v):v};
 
@@ -315,7 +319,7 @@ function renderList(){
     const meta=it.ex.map(x=>x.must?`+ ${x.n} ${money(x.p)}/Std. (Pflicht)`:`${x.n} optional: ${money(x.p)}/Std.`);
     if(it.max)meta.push(`max. ${it.max} ${UN[it.u][1]}`);
     const fixNote=isFix(it)?`<div class="fix">★ Festpreis aktiv – ganzer Abend</div>`:(it.fa&&n?`<div class="xs">Ab ${it.fa} ${UN[it.u][1]} gilt der Festpreis.</div>`:'');
-    const act=n?`${fixNote}<div class="step"><button type="button" data-d="-1" aria-label="${esc(it.n)} weniger">−</button><output>${n} ${UN[it.u][1]}</output><button type="button" data-d="1" aria-label="${esc(it.n)} mehr">+</button></div>
+    const act=n?`${fixNote}<div class="step"><button type="button" data-d="-1" aria-label="${esc(it.n)} weniger">−</button><output>${it.u==='tg'?n+(n===1?' Tag':' Tage'):n+' '+UN[it.u][1]}</output><button type="button" data-d="1" aria-label="${esc(it.n)} mehr">+</button></div>
       ${it.ex.map(x=>extraHtml(it,x)).join('')}
       <div class="amt"><span>Summe</span><span>${money(lineTotal(it))}</span></div>`
       :`<button type="button" class="gold" data-d="1">+ Hinzufügen</button>`;
@@ -334,22 +338,37 @@ function calc(){
   return {sel,serv,plan,sub,krab,rab,exp,tot,adv,later:tot-adv,pP,aP,kP};
 }
 let curNr=load('narco6-nr',''),savedHash=load('narco6-hash',''),silent=false,archListe=[];
-/* Verfügbarkeit: Fahrzeuge, Luftfahrt und Locations gibt es je einmal pro Tag */
-const EXKL=['Fahrzeuge','Luftfahrt','Locations'];
+/* Verfügbarkeit: Fahrzeuge, Luftfahrt, Locations und die Werbetafel gibt es je einmal.
+   Belegung: Stunde = 60 Min., Wende = 30 Min., Abend und Tag = ganze Kalendertage ab dem Eventdatum. */
+const EXKL=['Fahrzeuge','Luftfahrt','Locations'],EXKL_N=['Werbetafel'];
+const isExkl=it=>EXKL.includes(it.c)||EXKL_N.includes(it.n);
+const WENDE_MIN=30;
+const toMin=v=>{v=normDT(v);if(!v)return null;const t=Date.parse(v+':00Z');return isNaN(t)?null:Math.round(t/60000)};
+const fromMin=m=>new Date(m*60000).toISOString().slice(0,16);
+function slot(it,n,startV){const st=toMin(startV);if(st==null)return null;n=Math.max(1,n||1);const day=st-st%1440;
+  if(it.u==='h')return [st,st+60*n];if(it.u==='w')return [st,st+WENDE_MIN*n];if(it.u==='ab'||it.u==='tg')return [day,day+1440*n];return [st,st+60]}
+/* Belegungen eines archivierten Angebots: neues Format {n,von,bis}, altes Format nur Name -> ganzer Tag */
+function resOf(a,name){const out=[];(a.res||[]).forEach(r=>{if(typeof r==='string'){if(r===name){const d=toMin(a.eventdatum);if(d!=null){const day=d-d%1440;out.push([day,day+1440])}}}
+  else if(r&&r.n===name&&r.von!=null&&r.bis!=null)out.push([+r.von,+r.bis])});return out}
 const STAT={offen:'Offen',angenommen:'Angenommen',abgelehnt:'Abgelehnt'};
-const dShort=v=>v?new Date(v+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'';
+const rngTxt=([v,b])=>{const a=fromMin(v),z=fromMin(b),d1=new Date(a.slice(0,10)+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
+  if(v%1440===0&&b%1440===0){const days=(b-v)/1440;return days>1?`${d1}–${new Date(fromMin(b-1440).slice(0,10)+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})} (ganztägig)`:`${d1} (ganztägig)`}
+  return `${d1}, ${a.slice(11)}–${z.slice(11)} Uhr`};
+const dShort=v=>{v=normDT(v);return v?new Date(v.slice(0,10)+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):''};
 function avail(it){
-  const d=$('datum').value;if(!d||!EXKL.includes(it.c))return null;
-  const hits=archListe.filter(a=>a.nr!==curNr&&a.eventdatum===d&&a.status!=='abgelehnt'&&Array.isArray(a.res)&&a.res.includes(it.n));
-  const busy=hits.filter(a=>a.status==='angenommen');
-  return {lvl:busy.length?'busy':hits.length?'req':'free',hits:busy.length?busy:hits};
+  const v=$('datum').value;if(!v||!isExkl(it))return null;
+  const mine=slot(it,q(it),v);if(!mine)return null;
+  const hits=[];
+  archListe.forEach(a=>{if(a.nr===curNr||a.status==='abgelehnt')return;resOf(a,it.n).forEach(r=>{if(r[0]<mine[1]&&mine[0]<r[1])hits.push({a,r})})});
+  const busy=hits.filter(h=>h.a.status==='angenommen');
+  return {lvl:busy.length?'busy':hits.length?'req':'free',hits:busy.length?busy:hits,mine};
 }
 function availHtml(it){
-  const a=avail(it);if(!a)return '';const d=dShort($('datum').value);
-  const who=a.hits.slice(0,3).map(h=>`${esc(h.kunde||'–')} (${esc(h.nr)})`).join(', ');
-  if(a.lvl==='busy')return `<div class="av busy">⛔ Am ${d} bereits gebucht<small>${who}</small></div>`;
-  if(a.lvl==='req')return `<div class="av req">⚠ Am ${d} schon angefragt<small>${who}</small></div>`;
-  return `<div class="av free">✓ Am ${d} frei</div>`;
+  const a=avail(it);if(!a)return '';
+  const who=a.hits.slice(0,3).map(h=>`${esc(rngTxt(h.r))}: ${esc(h.a.kunde||'–')} (${esc(h.a.nr)})`).join('<br>');
+  if(a.lvl==='busy')return `<div class="av busy">⛔ Zur gewünschten Zeit bereits gebucht<small>${who}</small></div>`;
+  if(a.lvl==='req')return `<div class="av req">⚠ Zur gewünschten Zeit schon angefragt<small>${who}</small></div>`;
+  return `<div class="av free">✓ Frei: ${esc(rngTxt(a.mine))}</div>`;
 }
 const kuerzel=()=>($('kunde').value.trim().replace(/\s/g,'').slice(0,3)||'XXX').toUpperCase();
 function nr(){return curNr||'Neues Angebot'}
@@ -361,7 +380,7 @@ function renderQuote(){
   const r=calc();
   $('qnr').textContent='Kostenvoranschlag · '+nr();
   const cf=r.sel.filter(i=>!i.cust).map(i=>({i,a:avail(i)})).filter(x=>x.a&&x.a.lvl!=='free');
-  $('avWarn').hidden=!cf.length;$('avWarn').innerHTML=cf.map(x=>`${x.a.lvl==='busy'?'⛔':'⚠'} <b>${esc(x.i.n)}</b> ist am ${dShort($('datum').value)} ${x.a.lvl==='busy'?'bereits gebucht':'schon angefragt'}: ${x.a.hits.slice(0,2).map(h=>esc(h.kunde||h.nr)).join(', ')}`).join('<br>');
+  $('avWarn').hidden=!cf.length;$('avWarn').innerHTML=cf.map(x=>`${x.a.lvl==='busy'?'⛔':'⚠'} <b>${esc(x.i.n)}</b> ist ${esc(rngTxt(x.a.mine))} ${x.a.lvl==='busy'?'bereits gebucht':'schon angefragt'}: ${x.a.hits.slice(0,2).map(h=>esc((h.a.kunde||h.a.nr)+' ('+rngTxt(h.r)+')')).join(', ')}`).join('<br>');
   const dirty=isDirty();const qs=$('qstate');qs.className='qstate'+(curNr&&!dirty?' ok':'');qs.textContent=!curNr?'Nummer wird beim Speichern oder PDF vergeben':dirty?'Geändert – wird beim nächsten Speichern/PDF aktualisiert':'Im Archiv gespeichert ✓';
   $('total').textContent=$('barTot').textContent=money(r.tot);
   $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${p.free?'kostenlos':money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
@@ -392,7 +411,7 @@ $('list').addEventListener('click',e=>{
   const bd=e.target.closest('[data-dd]');if(bd){const x=it.ex.find(y=>y.k===bd.closest('[data-k]').dataset.k);exQ[K(it,x)]=Math.max(0,exH(it,x)+ +bd.dataset.dd);update();return}
   const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d;
   if(it.max&&q(it)+d>it.max){toast(`Maximal ${it.max} ${UN[it.u][1]} möglich`);return}
-  const old=q(it);qty[it.id]=clampQ(it,q(it)+d);
+  const old=q(it);qty[it.id]=clampQ(it,(!old&&d>0&&it.start)?it.start:q(it)+d);
   it.ex.forEach(x=>{if(exQ[K(it,x)]==null||exQ[K(it,x)]===old)delete exQ[K(it,x)]});
   if(!qty[it.id]){delete qty[it.id];dropEx(it)}update();
   if(d>0&&q(it)===1)toast(`${it.n} hinzugefügt ✓`);
@@ -411,7 +430,8 @@ $('clear').onclick=()=>{
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
-const dateTxt=()=>$('datum').value?new Date($('datum').value+'T12:00').toLocaleDateString('de-DE'):'-';
+const dtTxt=v=>{v=normDT(v);if(!v)return '-';const [d,t]=v.split('T');return new Date(d+'T12:00').toLocaleDateString('de-DE')+(t&&t!=='00:00'?', '+t+' Uhr':'')};
+const dateTxt=()=>dtTxt($('datum').value);
 
 
 /* ---------- Stammkunden ---------- */
@@ -518,7 +538,7 @@ const today=()=>{const n=new Date();return ''+n.getFullYear()+String(n.getMonth(
 function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,kd}}
 function restore(st){
   silent=true;try{
-    fields.forEach(k=>{if(st.f&&st.f[k]!=null&&$(k))$(k).value=st.f[k]});maShow();
+    fields.forEach(k=>{if(st.f&&st.f[k]!=null&&$(k))$(k).value=k==='datum'?normDT(st.f[k]):st.f[k]});maShow();
     qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];
     kd=st.kd?(kunden.find(x=>x.id===st.kd.id)||kNorm(st.kd)):null;save('narco5-kd',kd?kd.id:'');kRenderSel();
     $('disc').open=!!(+$('rabatt').value||+$('express').value);update();
@@ -542,7 +562,7 @@ async function saveAngebot(){
   if(!r.sel.length){toast('Bitte zuerst bei Schritt 2 eine Leistung hinzufügen');return false}
   if(!$('kunde').value.trim()){toast('Bitte bei Schritt 1 den Kundennamen eintragen');$('kunde').focus();return false}
   if(curNr&&!isDirty())return true;
-  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),res:items.filter(i=>q(i)>0&&EXKL.includes(i.c)).map(i=>i.n),state:snapshot()});
+  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),res:items.filter(i=>q(i)>0&&isExkl(i)).map(i=>{const sl=slot(i,q(i),$('datum').value);return sl?{n:i.n,von:sl[0],bis:sl[1]}:null}).filter(Boolean),state:snapshot()});
     if(Array.isArray(d.liste))archListe=d.liste.map(({state,...x})=>x);setSaved(d.nr);renderList();return true}
   catch(e){toast('Speichern im Archiv fehlgeschlagen – bitte nochmal versuchen');return false}
 }
@@ -555,7 +575,7 @@ const dDE=iso=>{try{return new Date(iso).toLocaleDateString('de-DE')}catch(e){re
 function aRender(){
   const t=($('aSearch')?.value||'').trim().toLowerCase();
   const m=archListe.filter(a=>!t||[a.nr,a.kunde,a.mitarbeiter,a.anlass].join(' ').toLowerCase().includes(t));
-  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}<span class="badge ${esc(a.status||'offen')}">${esc(STAT[a.status]||'Offen')}</span></div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dDE(a.eventdatum+'T12:00')):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}</small></div>
+  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}<span class="badge ${esc(a.status||'offen')}">${esc(STAT[a.status]||'Offen')}</span></div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dtTxt(a.eventdatum)):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}</small></div>
     <div class="as">${money(+a.summe||0)}</div><div class="ab"><button type="button" class="gold" data-aopen="${esc(a.nr)}">Öffnen</button><button type="button" data-acopy="${esc(a.nr)}">Als neues Angebot kopieren</button><select class="stsel" data-astat="${esc(a.nr)}" aria-label="Status ${esc(a.nr)}">${Object.entries(STAT).map(([k,v])=>`<option value="${k}"${(a.status||'offen')===k?' selected':''}>${v}</option>`).join('')}</select><button type="button" data-adel="${esc(a.nr)}">Löschen</button></div></li>`).join('')
     :`<li class="none">${archListe.length?'Kein Angebot gefunden.':'Noch keine Angebote gespeichert. Angebote landen hier automatisch, sobald ein PDF erstellt oder „Im Archiv speichern“ getippt wird.'}</li>`;
 }
@@ -628,7 +648,7 @@ function buildPdf(){
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MU);
   T('Nr. '+nr(),W-M,y-6,{align:'right'});T('Erstellt am '+new Date().toLocaleDateString('de-DE'),W-M,y,{align:'right'});
   y+=10;
-  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Telefonnr. Ansprechpartner',$('telefon').value||'-'],['Anlass',$('art').value],['Datum',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Ihr Ansprechpartner bei NARCO ENTERTAINMENT',maTxt()||'-']];
+  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Telefonnr. Ansprechpartner',$('telefon').value||'-'],['Anlass',$('art').value],['Datum & Uhrzeit',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Ihr Ansprechpartner bei NARCO ENTERTAINMENT',maTxt()||'-']];
   info.forEach((it,i)=>{const x=i%2?W/2+4:M,yy=y+Math.floor(i/2)*11;
     doc.setFontSize(9);doc.setTextColor(...MU);T(it[0],x,yy);doc.setFontSize(10.5);doc.setTextColor(...INK);doc.setFont('helvetica','bold');
     T(doc.splitTextToSize(pdfSafe(it[1]),(i===info.length-1&&i%2===0)?W-2*M:W/2-M-6)[0],x,yy+4.8);doc.setFont('helvetica','normal')});

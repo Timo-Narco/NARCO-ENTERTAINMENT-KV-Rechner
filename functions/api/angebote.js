@@ -98,7 +98,9 @@ export async function onRequestPost({ request, env }) {
       eventdatum: txt(d.eventdatum, 20),
       summe: Number(d.summe) || 0,
       status: alt && alt.status ? alt.status : 'offen',
-      res: Array.isArray(d.res) ? d.res.slice(0, 50).map((x) => txt(x, 80)) : [],
+      res: Array.isArray(d.res)
+        ? d.res.slice(0, 50).filter((x) => x && typeof x === 'object' && x.n).map((x) => ({ n: txt(x.n, 80), von: Number(x.von) || 0, bis: Number(x.bis) || 0 }))
+        : [],
       erstellt: alt ? alt.erstellt : jetzt,
       geaendert: jetzt,
     };
