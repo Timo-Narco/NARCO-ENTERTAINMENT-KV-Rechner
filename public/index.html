@@ -149,7 +149,7 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
       <div class="grid2">
         <label>Kunde / Firma *<input id="kunde" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
         <label>Ansprechpartner<input id="kontakt" placeholder="Name im RP" autocomplete="off"></label>
-        <label>Telefon Ansprechpartner<input id="telefon" type="tel" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
+        <label>Telefonnr. Ansprechpartner<input id="telefon" type="tel" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
         <label>Anlass<select id="art"></select></label>
         <label>Datum des Events<input id="datum" type="date"></label>
         <label>Ort / Treffpunkt<input id="ort" placeholder="z. B. Del Perro Pier" autocomplete="off"></label>
@@ -426,7 +426,7 @@ function kForm(k){
    <form class="kform" id="kF" novalidate>
     <label>Kunde / Firma *<input name="name" value="${esc(k.name)}" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
     <label>Ansprechpartner<input name="kontakt" value="${esc(k.kontakt)}" placeholder="Name im RP" autocomplete="off"></label>
-    <label>Telefon Ansprechpartner<input name="telefon" type="tel" value="${esc(k.telefon)}" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
+    <label>Telefonnr. Ansprechpartner<input name="telefon" type="tel" value="${esc(k.telefon)}" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
     <div class="grid2">
      <label>Rabatt in %<input name="rabatt" type="number" min="0" max="100" inputmode="decimal" value="${k.rabatt||''}" placeholder="0"><div class="hint">Gilt auf den ganzen Auftrag.</div></label>
      <label>Planungspauschale in %<input name="planung" type="number" min="0" max="100" inputmode="decimal" value="${k.planung}"><div class="hint">Standard: 10</div></label>
@@ -474,7 +474,7 @@ $('copy').onclick=async()=>{
    `**Gesamt: ${money(r.tot)}**`,
    `Anzahlung ${pc(r.aP)} % (vorab): ${money(r.adv)}`,`Restbetrag: ${money(r.later)}`,'',
    '_Unverbindlicher Kostenvoranschlag. Änderungen nach Absprache vorbehalten._',
-   maTxt()?`Ihr Ansprechpartner bei NARCO: ${maTxt()}`:null].filter(l=>l!==null).join('\n');
+   maTxt()?`Ihr Ansprechpartner bei NARCO ENTERTAINMENT: ${maTxt()}`:null].filter(l=>l!==null).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Text kopiert ✓ – jetzt in Discord einfügen')}catch(e){toast('Kopieren wurde vom Browser blockiert')}
 };
 
@@ -497,7 +497,7 @@ function buildPdf(){
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MU);
   T('Nr. '+nr(),W-M,y-6,{align:'right'});T('Erstellt am '+new Date().toLocaleDateString('de-DE'),W-M,y,{align:'right'});
   y+=10;
-  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Telefon Ansprechpartner',$('telefon').value||'-'],['Anlass',$('art').value],['Datum',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Erstellt von (NARCO)',maTxt()||'-']];
+  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Telefonnr. Ansprechpartner',$('telefon').value||'-'],['Anlass',$('art').value],['Datum',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Ihr Ansprechpartner bei NARCO ENTERTAINMENT',maTxt()||'-']];
   info.forEach((it,i)=>{const x=i%2?W/2+4:M,yy=y+Math.floor(i/2)*11;
     doc.setFontSize(9);doc.setTextColor(...MU);T(it[0],x,yy);doc.setFontSize(10.5);doc.setTextColor(...INK);doc.setFont('helvetica','bold');
     T(doc.splitTextToSize(pdfSafe(it[1]),(i===info.length-1&&i%2===0)?W-2*M:W/2-M-6)[0],x,yy+4.8);doc.setFont('helvetica','normal')});
