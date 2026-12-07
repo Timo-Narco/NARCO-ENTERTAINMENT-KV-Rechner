@@ -113,12 +113,34 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:4px;resize:vertical;min-height:80px}
 textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
 .chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;min-height:44px;cursor:pointer}
+.pbox{padding:0}
+.pbox>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;min-height:56px}
+.pbox>summary::-webkit-details-marker{display:none}
+.pbox>summary h2{font-size:24px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pbox[open]>summary{border-bottom:1px solid var(--line)}
+.pbox>:not(summary){margin-left:20px;margin-right:20px}
+.pbox>.plog{margin-bottom:20px}
+.pchev{font-size:20px;color:var(--gold2);transition:transform .2s}
+.pbox[open] .pchev{transform:rotate(180deg)}
+.pcount{font-family:Archivo,sans-serif;font-size:13px;font-weight:700;background:var(--sel);color:var(--gold2);border:1px solid var(--gold);border-radius:99px;padding:2px 10px}
+.pcount:empty{display:none}
+.rte{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.rte:focus-within{outline:3px solid var(--gold);outline-offset:1px}
+.rtbar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--line);background:var(--card)}
+.rtbar button{min-height:36px;padding:0 10px;font-size:14px;font-weight:500;border-radius:8px}
+.rtbar button.on{background:var(--sel);border-color:var(--gold)}
+.mk,.plog mark,.rted mark{background:#fde2e6;color:#9b1230;border-radius:3px;padding:0 2px;font-weight:700}
+.rted{min-height:96px;padding:10px 12px;font-size:16px;line-height:1.5;outline:none;overflow-wrap:anywhere}
+.rted:empty:before{content:attr(data-ph);color:var(--mute)}
+.rted ul,.plog .pt ul{margin:4px 0;padding-left:22px}
+.quote .pjump{border-color:#e6c565;color:#e6c565}
 .plog{list-style:none;margin:14px 0 0;padding:0}
 .plog li{border-left:3px solid var(--gold);background:var(--sel);border-radius:0 10px 10px 0;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
 .plog .pm{font-size:13px;color:var(--mute);font-weight:700}
 .plog .pint{display:inline-block;margin-left:6px;font-size:12px;color:#7a5300;background:#fff3d6;border:1px solid #f0d38a;border-radius:99px;padding:1px 8px}
 .plog .pb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.plog .pt{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere}
+.plog .pt{grid-column:1/-1;overflow-wrap:anywhere}
+.plog .pt.plain{white-space:pre-wrap}
 .plog button{min-height:34px;padding:0 10px;font-size:13px;font-weight:500}
 .plog .none{border:0;background:none;color:var(--mute);display:block;padding:0}
 .av{font-size:13px;font-weight:700;border-radius:8px;padding:5px 9px;line-height:1.35}
@@ -190,6 +212,26 @@ textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
       </div>
     </div>
 
+    <details class="panel pbox" id="pBox">
+      <summary><h2>📝 Notizen &amp; Gesprächsprotokoll <span class="pcount" id="pCount"></span></h2><span class="pchev" aria-hidden="true">▾</span></summary>
+      <p class="sub">Einträge erscheinen im PDF, außer sie sind als <b>„nur intern“</b> markiert. Im Discord-Text erscheinen sie nie. Alles wird mit dem Angebot im Archiv gespeichert.</p>
+      <div class="rte">
+        <div class="rtbar" role="toolbar" aria-label="Formatierung">
+          <button type="button" data-cmd="bold" title="Fett (Strg+B)" aria-label="Fett"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Kursiv (Strg+I)" aria-label="Kursiv"><i>I</i></button>
+          <button type="button" data-cmd="underline" title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><u>U</u></button>
+          <button type="button" data-cmd="strikeThrough" title="Durchgestrichen" aria-label="Durchgestrichen"><s>S</s></button>
+          <button type="button" data-cmd="insertUnorderedList" title="Aufzählung" aria-label="Aufzählung">• Liste</button>
+          <button type="button" data-cmd="mark" title="Rot markieren" aria-label="Rot markieren"><span class="mk">Markieren</span></button>
+          <button type="button" data-cmd="removeFormat" title="Formatierung entfernen" aria-label="Formatierung entfernen">✕ Format</button>
+        </div>
+        <div class="rted" id="pEd" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Neuer Eintrag" data-ph="z. B. Kunde wünscht goldene Deko, ruft morgen wegen Uhrzeit zurück …"></div>
+      </div>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="pInt"> Nur intern (erscheint nicht im PDF)</label>
+      <div class="dbtns" style="justify-content:flex-start;margin-top:6px"><button type="button" class="gold" id="pAdd">+ Eintrag hinzufügen</button><span class="xs" id="pHint"></span></div>
+      <ul class="plog" id="pList"></ul>
+    </details>
+
     <div class="panel">
       <h2><span class="no">2</span>Was möchte der Kunde?</h2>
       <p class="sub">Tippe bei einer Leistung auf <b>Hinzufügen</b>. Mit <b>+</b> und <b>−</b> stellst du die Menge ein.</p>
@@ -197,14 +239,6 @@ textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
       <div id="list"></div>
     </div>
 
-    <div class="panel">
-      <h2>📝 Notizen &amp; Gesprächsprotokoll</h2>
-      <p class="sub">Einträge erscheinen im PDF, außer sie sind als <b>„nur intern“</b> markiert. Im Discord-Text erscheinen sie nie. Alles wird mit dem Angebot im Archiv gespeichert.</p>
-      <label>Neuer Eintrag<textarea id="pTxt" rows="3" placeholder="z. B. Kunde wünscht goldene Deko, ruft morgen wegen Uhrzeit zurück …"></textarea></label>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" id="pInt"> Nur intern (erscheint nicht im PDF)</label>
-      <div class="dbtns" style="justify-content:flex-start;margin-top:6px"><button type="button" class="gold" id="pAdd">+ Eintrag hinzufügen</button><span class="xs" id="pHint"></span></div>
-      <ul class="plog" id="pList"></ul>
-    </div>
   </section>
 
   <aside class="quote" id="quote" aria-live="polite">
@@ -224,6 +258,7 @@ textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
     </details>
     <p class="miss" id="miss" hidden></p>
     <button class="gold pdf" type="button" id="pdf">PDF erstellen</button>
+    <button class="ghost pjump" type="button" id="pJump">📝 Notizen</button>
     <button class="ghost" type="button" id="saveA">Im Archiv speichern</button>
     <button class="ghost" type="button" id="copy">Text für Discord kopieren</button>
     <button class="ghost" type="button" id="clear">Neues Angebot beginnen</button>
@@ -447,7 +482,7 @@ $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 fields.forEach(k=>$(k).addEventListener('input',()=>{if(k==='datum')renderList();renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pTxt').value='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
+  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pEd').innerHTML='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();pRender();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
@@ -633,19 +668,58 @@ aDlg.addEventListener('click',async e=>{
 });
 
 /* ---------- Notizen & Gesprächsprotokoll ---------- */
-function pRender(){
-  $('pList').innerHTML=prot.length?prot.slice().reverse().map(e=>`<li><span class="pm">${esc(new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))} Uhr${e.ma?' · '+esc(e.ma):''}${e.int?' <span class="pint">🔒 nur intern</span>':''}</span><span class="pb"><button type="button" data-pint="${esc(e.id)}">${e.int?'Im PDF zeigen':'Nur intern'}</button><button type="button" data-pdel="${esc(e.id)}">Löschen</button></span><div class="pt">${esc(e.txt)}</div></li>`).join('')
-    :'<li class="none">Noch keine Einträge.</li>';
+/* Formatierter Text wird auf wenige erlaubte Elemente bereinigt (auch beim Anzeigen, weil Archivdaten geteilt sind). */
+const RT_OK={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',DEL:'s',MARK:'mark',UL:'ul',OL:'ul',LI:'li',BR:'br'};
+function rtClean(html){
+  const box=new DOMParser().parseFromString('<body>'+String(html||'')+'</body>','text/html').body;
+  const walk=n=>{let out='';n.childNodes.forEach(c=>{
+    if(c.nodeType===3){out+=esc(c.nodeValue);return}
+    if(c.nodeType!==1)return;
+    if(/^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|EMBED|NOSCRIPT|SVG|MATH|HEAD|TITLE)$/i.test(c.tagName))return;
+    const tag=c.tagName,st=(c.getAttribute('style')||'').toLowerCase(),col=c.getAttribute('color')||'';
+    let inner=walk(c);
+    if(/font-weight:\s*(bold|[6-9]00)/.test(st))inner='<b>'+inner+'</b>';
+    if(/font-style:\s*italic/.test(st))inner='<i>'+inner+'</i>';
+    if(/underline/.test(st))inner='<u>'+inner+'</u>';
+    if(/line-through/.test(st))inner='<s>'+inner+'</s>';
+    if(col||/(^|;)\s*color:/.test(st)||/background-color/.test(st))inner='<mark>'+inner+'</mark>';
+    const t=RT_OK[tag];
+    if(t==='br')out+='<br>';
+    else if(t)out+=`<${t}>${inner}</${t}>`;
+    else if(tag==='DIV'||tag==='P')out+=(out&&!/<br>$/.test(out)?'<br>':'')+inner;
+    else out+=inner;
+  });return out};
+  return walk(box).replace(/(<br>)+$/,'').slice(0,20000);
 }
-$('pAdd').onclick=()=>{const t=$('pTxt').value.trim();if(!t){toast('Bitte erst etwas eintragen');$('pTxt').focus();return}
-  prot.push({id:'p'+Date.now().toString(36),t:new Date().toISOString(),ma:$('bearb').value,int:$('pInt').checked,txt:t.slice(0,4000)});$('pTxt').value='';$('pInt').checked=false;pRender();renderQuote();persist();
+const rtEmpty=h=>!String(h).replace(/<[^>]*>/g,'').replace(/&nbsp;|\s/g,'');
+const noteHtml=e=>e.html!=null?rtClean(e.html):esc(e.txt||'').replace(/\n/g,'<br>');
+function pRender(){
+  $('pList').innerHTML=prot.length?prot.slice().reverse().map(e=>`<li><span class="pm">${esc(new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))} Uhr${e.ma?' · '+esc(e.ma):''}${e.int?' <span class="pint">🔒 nur intern</span>':''}</span><span class="pb"><button type="button" data-pint="${esc(e.id)}">${e.int?'Im PDF zeigen':'Nur intern'}</button><button type="button" data-pdel="${esc(e.id)}">Löschen</button></span><div class="pt">${noteHtml(e)}</div></li>`).join('')
+    :'<li class="none">Noch keine Einträge.</li>';
+  const n=prot.length;$('pCount').textContent=n?n+(n>1?' Einträge':' Eintrag'):'';
+  $('pJump').textContent='📝 Notizen'+(n?' ('+n+')':'');
+}
+const pEd=$('pEd');
+try{document.execCommand('styleWithCSS',false,false)}catch(e){}
+function rtState(){document.querySelectorAll('.rtbar [data-cmd]').forEach(b=>{const c=b.dataset.cmd;let on=false;
+  try{if(['bold','italic','underline','strikeThrough','insertUnorderedList'].includes(c))on=document.queryCommandState(c)}catch(e){}
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}
+document.querySelector('.rtbar').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
+document.querySelector('.rtbar').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');if(!b)return;pEd.focus();const c=b.dataset.cmd;
+  if(c==='mark')document.execCommand('foreColor',false,'#c0264b');else document.execCommand(c,false,null);rtState()});
+['keyup','mouseup','focus'].forEach(ev=>pEd.addEventListener(ev,rtState));
+pEd.addEventListener('paste',e=>{e.preventDefault();const t=(e.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)});
+pEd.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('pAdd').click()}});
+$('pAdd').onclick=()=>{const h=rtClean(pEd.innerHTML);if(rtEmpty(h)){toast('Bitte erst etwas eintragen');pEd.focus();return}
+  prot.push({id:'p'+Date.now().toString(36),t:new Date().toISOString(),ma:$('bearb').value,int:$('pInt').checked,html:h,txt:pEd.innerText.trim().slice(0,4000)});
+  pEd.innerHTML='';$('pInt').checked=false;pRender();renderQuote();persist();rtState();
   toast(curNr?'Eintrag hinzugefügt – beim Speichern ins Archiv übernommen':'Eintrag hinzugefügt ✓')};
-$('pTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('pAdd').click()}});
-$('pHint').textContent='Tipp: Strg + Enter fügt den Eintrag hinzu. Name und Uhrzeit werden automatisch ergänzt.';
+$('pHint').textContent='Tipp: Strg + B / I / U formatiert, Strg + Enter fügt den Eintrag hinzu.';
 $('pList').addEventListener('click',e=>{const ib=e.target.closest('[data-pint]');if(ib){const x=prot.find(y=>y.id===ib.dataset.pint);if(x){x.int=!x.int;pRender();renderQuote();persist()}return}
   const b=e.target.closest('[data-pdel]');if(!b)return;
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Wirklich?';return}
   prot=prot.filter(x=>x.id!==b.dataset.pdel);pRender();renderQuote();persist()});
+$('pJump').onclick=()=>{const box=$('pBox');box.open=true;box.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>pEd.focus({preventScroll:true}),350)};
 pRender();
 
 /* ---------- Discord-Text ---------- */
@@ -671,6 +745,38 @@ let logoData=null;const logoWH=[1200,308];
 logoData=$('logoImg').src;
 const pm=v=>'$ '+Math.round(v).toLocaleString('de-DE');
 const pdfSafe=s=>String(s).replace(/[„“]/g,'"').replace(/[–−]/g,'-').replace(/×/g,'x');
+/* Formatierten Notiztext ins PDF schreiben: fett, kursiv, unterstrichen, durchgestrichen, Liste, Markierung (fett) */
+function pdfRich(doc,html,x0,y,maxW){
+  const box=new DOMParser().parseFromString('<body>'+html+'</body>','text/html').body;const lines=[[]];let indent=0;
+  const push=(t,f)=>{t.split(/(\s+)/).forEach(w=>{if(w)lines[lines.length-1].push({w,f:{...f},ind:indent})})};
+  const nl=()=>lines.push([]);
+  const walk=(n,f)=>n.childNodes.forEach(c=>{
+    if(c.nodeType===3){push(pdfSafe(c.nodeValue),f);return}
+    if(c.nodeType!==1)return;const t=c.tagName,g={...f};
+    if(t==='BR'){nl();return}
+    if(t==='B')g.b=1;if(t==='I')g.i=1;if(t==='U')g.u=1;if(t==='S')g.s=1;if(t==='MARK')g.b=1;
+    if(t==='UL'){if(lines[lines.length-1].length)nl();indent=1;walk(c,g);indent=0;return}
+    if(t==='LI'){if(lines[lines.length-1].length)nl();lines[lines.length-1].push({w:'•  ',f:{},ind:1,bullet:1});walk(c,g);nl();return}
+    walk(c,g)});
+  walk(box,{});
+  doc.setFontSize(9.5);doc.setTextColor(31,12,56);
+  const font=f=>doc.setFont('helvetica',f.b&&f.i?'bolditalic':f.b?'bold':f.i?'italic':'normal');
+  lines.forEach(L=>{
+    if(!L.length){y+=2;return}
+    const ind=L.some(s=>s.ind)?4:0;let x=x0+ind;
+    if(y>262){doc.addPage();y=24}
+    L.forEach((s,k)=>{
+      font(s.f);let w=doc.getTextWidth(s.w);
+      if(x+w>x0+maxW&&x>x0+ind&&!/^\s+$/.test(s.w)){y+=4.3;x=x0+ind+(L[0].bullet?doc.getTextWidth('•  '):0);if(y>262){doc.addPage();y=24}}
+      if(/^\s+$/.test(s.w)&&x===x0+ind)return;
+      doc.text(s.w,x,y);
+      if(s.f.u){doc.setDrawColor(31,12,56);doc.setLineWidth(.2);doc.line(x,y+.7,x+w,y+.7)}
+      if(s.f.s){doc.setDrawColor(31,12,56);doc.setLineWidth(.2);doc.line(x,y-1.1,x+w,y-1.1)}
+      x+=w});
+    y+=4.3});
+  doc.setFont('helvetica','normal');
+  return y;
+}
 function buildPdf(){
   const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});
   const W=210,M=18,r=calc();
@@ -723,12 +829,9 @@ function buildPdf(){
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);T('Notizen & Gesprächsprotokoll',M,y+1);y+=8;
     pdfProt.forEach(e=>{
       const kopf=new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr'+(e.ma?' · '+e.ma:'');
-      doc.setFont('helvetica','normal');doc.setFontSize(9.5);const z=doc.splitTextToSize(pdfSafe(e.txt),W-2*M-6);
-      let i=0;
       doc.setFont('helvetica','bold');doc.setFontSize(8.5);if(y+10>262){doc.addPage();y=24}
       doc.setTextColor(...MU);T(kopf,M+3,y);y+=4.6;
-      doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...INK);
-      while(i<z.length){if(y>262){doc.addPage();y=24}T(z[i],M+3,y);y+=4.3;i++}
+      y=pdfRich(doc,noteHtml(e),M+3,y,W-2*M-6);
       y+=3;
     });
     if(y>266){doc.addPage();y=24}
