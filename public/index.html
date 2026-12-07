@@ -110,6 +110,14 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 .kbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .ksel{margin-top:10px;border:2px solid var(--gold);background:var(--sel);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
 .ksel[hidden]{display:none}
+textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:4px;resize:vertical;min-height:80px}
+textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
+.plog{list-style:none;margin:14px 0 0;padding:0}
+.plog li{border-left:3px solid var(--gold);background:var(--sel);border-radius:0 10px 10px 0;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.plog .pm{font-size:13px;color:var(--mute);font-weight:700}
+.plog .pt{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere}
+.plog button{min-height:34px;padding:0 10px;font-size:13px;font-weight:500}
+.plog .none{border:0;background:none;color:var(--mute);display:block;padding:0}
 .av{font-size:13px;font-weight:700;border-radius:8px;padding:5px 9px;line-height:1.35}
 .av.busy{background:#fde2e6;color:#9b1230;border:1px solid #f3a8b6}
 .av.req{background:#fff3d6;color:#7a5300;border:1px solid #f0d38a}
@@ -184,6 +192,14 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
       <p class="sub">Tippe bei einer Leistung auf <b>Hinzufügen</b>. Mit <b>+</b> und <b>−</b> stellst du die Menge ein.</p>
       <div class="chips" id="chips" role="toolbar" aria-label="Kategorie filtern"></div>
       <div id="list"></div>
+    </div>
+
+    <div class="panel">
+      <h2>📝 Notizen &amp; Gesprächsprotokoll</h2>
+      <p class="sub">Nur intern: erscheint nicht im PDF und nicht im Discord-Text, wird aber mit dem Angebot im Archiv gespeichert.</p>
+      <label>Neuer Eintrag<textarea id="pTxt" rows="3" placeholder="z. B. Kunde wünscht goldene Deko, ruft morgen wegen Uhrzeit zurück …"></textarea></label>
+      <div class="dbtns" style="justify-content:flex-start;margin-top:10px"><button type="button" class="gold" id="pAdd">+ Eintrag hinzufügen</button><span class="xs" id="pHint"></span></div>
+      <ul class="plog" id="pList"></ul>
     </div>
   </section>
 
@@ -337,6 +353,7 @@ function calc(){
   const adv=tot*aP/100;
   return {sel,serv,plan,sub,krab,rab,exp,tot,adv,later:tot-adv,pP,aP,kP};
 }
+let prot=load('narco7-prot',[]);
 let curNr=load('narco6-nr',''),savedHash=load('narco6-hash',''),silent=false,archListe=[];
 /* Verfügbarkeit: Fahrzeuge, Luftfahrt, Locations und die Werbetafel gibt es je einmal.
    Belegung: Stunde = 60 Min., Wende = 30 Min., Abend und Tag = ganze Kalendertage ab dem Eventdatum. */
@@ -372,7 +389,7 @@ function availHtml(it){
 }
 const kuerzel=()=>($('kunde').value.trim().replace(/\s/g,'').slice(0,3)||'XXX').toUpperCase();
 function nr(){return curNr||'Neues Angebot'}
-const snapKey=()=>{const f={};fields.forEach(k=>f[k]=$(k).value);return JSON.stringify({f,qty,exOn,exQ,customs,kd:kd?kd.id:null})};
+const snapKey=()=>{const f={};fields.forEach(k=>f[k]=$(k).value);return JSON.stringify({f,qty,exOn,exQ,customs,prot,kd:kd?kd.id:null})};
 const isDirty=()=>!!curNr&&snapKey()!==savedHash;
 function setSaved(n){curNr=n;savedHash=n?snapKey():'';save('narco6-nr',curNr);save('narco6-hash',savedHash);renderQuote()}
 
@@ -394,7 +411,7 @@ function renderQuote(){
   const miss=[];if(!r.sel.length)miss.push('mindestens eine Leistung');if(!$('kunde').value.trim())miss.push('den Kundennamen');
   $('miss').hidden=!miss.length;$('miss').textContent=miss.length?'Für das PDF fehlt noch: '+miss.join(' und ')+'.':'';
 }
-function persist(){save('narco3-qty',qty);save('narco4-exon',exOn);save('narco4-exq',exQ);save('narco4-cust',customs);const f={};fields.forEach(k=>f[k]=$(k).value);save('narco3-form',f)}
+function persist(){save('narco3-qty',qty);save('narco4-exon',exOn);save('narco4-exq',exQ);save('narco4-cust',customs);save('narco7-prot',prot);const f={};fields.forEach(k=>f[k]=$(k).value);save('narco3-form',f)}
 function update(){renderList();renderQuote();persist()}
 const dropEx=it=>it.ex.forEach(x=>{delete exQ[K(it,x)];delete exOn[K(it,x)]});
 function removeCustom(id){customs=customs.filter(c=>c.id!==id);update()}
@@ -426,8 +443,8 @@ $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 fields.forEach(k=>$(k).addEventListener('input',()=>{if(k==='datum')renderList();renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  setSaved('');qty={};exOn={};exQ={};customs=[];kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
-  $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
+  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pTxt').value='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
+  $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();pRender();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
 const dtTxt=v=>{v=normDT(v);if(!v)return '-';const [d,t]=v.split('T');return new Date(d+'T12:00').toLocaleDateString('de-DE')+(t&&t!=='00:00'?', '+t+' Uhr':'')};
@@ -535,13 +552,13 @@ kLoad();
 /* ---------- Angebotsarchiv ---------- */
 let ARCH_API=/^https?:$/.test(location.protocol)&&!/(^|\.)claude|usercontent|github\.io$|^127\.|^localhost$/.test(location.hostname)?'/api/angebote':'';
 const today=()=>{const n=new Date();return ''+n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0')};
-function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,kd}}
+function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,prot,kd}}
 function restore(st){
   silent=true;try{
     fields.forEach(k=>{if(st.f&&st.f[k]!=null&&$(k))$(k).value=k==='datum'?normDT(st.f[k]):st.f[k]});maShow();
-    qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];
+    qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];prot=Array.isArray(st.prot)?st.prot:[];
     kd=st.kd?(kunden.find(x=>x.id===st.kd.id)||kNorm(st.kd)):null;save('narco5-kd',kd?kd.id:'');kRenderSel();
-    $('disc').open=!!(+$('rabatt').value||+$('express').value);update();
+    $('disc').open=!!(+$('rabatt').value||+$('express').value);update();if(typeof pRender==='function')pRender();
   }finally{silent=false}
 }
 async function archReq(body){
@@ -554,7 +571,7 @@ async function archReq(body){
   if(body.action==='status'){const e=liste.find(x=>x.nr===body.nr);if(e)e.status=body.status;save('narco6-arch',liste);return {ok:true,liste}}
   let nr=body.nr;if(!nr||!liste.some(x=>x.nr===nr)){const k='narco6-ctr-'+today(),n=(+load(k,0)||0)+1;save(k,n);nr=`KV-${today()}-${String(n).padStart(2,'0')}-${body.kuerzel}`}
   const alt=liste.find(x=>x.nr===nr),jetzt=new Date().toISOString();
-  const e={nr,kunde:body.kunde,mitarbeiter:body.mitarbeiter,anlass:body.anlass,eventdatum:body.eventdatum,summe:body.summe,status:alt&&alt.status?alt.status:'offen',res:body.res||[],erstellt:alt?alt.erstellt:jetzt,geaendert:jetzt,state:body.state};
+  const e={nr,kunde:body.kunde,mitarbeiter:body.mitarbeiter,anlass:body.anlass,eventdatum:body.eventdatum,summe:body.summe,pn:body.pn||0,status:alt&&alt.status?alt.status:'offen',res:body.res||[],erstellt:alt?alt.erstellt:jetzt,geaendert:jetzt,state:body.state};
   liste=[e,...liste.filter(x=>x.nr!==nr)];save('narco6-arch',liste);return {ok:true,nr,liste};
 }
 async function saveAngebot(){
@@ -562,7 +579,7 @@ async function saveAngebot(){
   if(!r.sel.length){toast('Bitte zuerst bei Schritt 2 eine Leistung hinzufügen');return false}
   if(!$('kunde').value.trim()){toast('Bitte bei Schritt 1 den Kundennamen eintragen');$('kunde').focus();return false}
   if(curNr&&!isDirty())return true;
-  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),res:items.filter(i=>q(i)>0&&isExkl(i)).map(i=>{const sl=slot(i,q(i),$('datum').value);return sl?{n:i.n,von:sl[0],bis:sl[1]}:null}).filter(Boolean),state:snapshot()});
+  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),pn:prot.length,res:items.filter(i=>q(i)>0&&isExkl(i)).map(i=>{const sl=slot(i,q(i),$('datum').value);return sl?{n:i.n,von:sl[0],bis:sl[1]}:null}).filter(Boolean),state:snapshot()});
     if(Array.isArray(d.liste))archListe=d.liste.map(({state,...x})=>x);setSaved(d.nr);renderList();return true}
   catch(e){toast('Speichern im Archiv fehlgeschlagen – bitte nochmal versuchen');return false}
 }
@@ -575,7 +592,7 @@ const dDE=iso=>{try{return new Date(iso).toLocaleDateString('de-DE')}catch(e){re
 function aRender(){
   const t=($('aSearch')?.value||'').trim().toLowerCase();
   const m=archListe.filter(a=>!t||[a.nr,a.kunde,a.mitarbeiter,a.anlass].join(' ').toLowerCase().includes(t));
-  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}<span class="badge ${esc(a.status||'offen')}">${esc(STAT[a.status]||'Offen')}</span></div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dtTxt(a.eventdatum)):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}</small></div>
+  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}<span class="badge ${esc(a.status||'offen')}">${esc(STAT[a.status]||'Offen')}</span></div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dtTxt(a.eventdatum)):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}${a.pn?' · 📝 '+a.pn+(a.pn>1?' Notizen':' Notiz'):''}</small></div>
     <div class="as">${money(+a.summe||0)}</div><div class="ab"><button type="button" class="gold" data-aopen="${esc(a.nr)}">Öffnen</button><button type="button" data-acopy="${esc(a.nr)}">Als neues Angebot kopieren</button><select class="stsel" data-astat="${esc(a.nr)}" aria-label="Status ${esc(a.nr)}">${Object.entries(STAT).map(([k,v])=>`<option value="${k}"${(a.status||'offen')===k?' selected':''}>${v}</option>`).join('')}</select><button type="button" data-adel="${esc(a.nr)}">Löschen</button></div></li>`).join('')
     :`<li class="none">${archListe.length?'Kein Angebot gefunden.':'Noch keine Angebote gespeichert. Angebote landen hier automatisch, sobald ein PDF erstellt oder „Im Archiv speichern“ getippt wird.'}</li>`;
 }
@@ -610,6 +627,21 @@ aDlg.addEventListener('click',async e=>{
   if(b.dataset.aopen){setSaved(nrx);toast(`${nrx} geöffnet`)}else{setSaved('');toast('Kopie erstellt – bekommt beim Speichern eine neue Nummer')}
   aClose();window.scrollTo({top:0,behavior:'smooth'});
 });
+
+/* ---------- Notizen & Gesprächsprotokoll ---------- */
+function pRender(){
+  $('pList').innerHTML=prot.length?prot.slice().reverse().map(e=>`<li><span class="pm">${esc(new Date(e.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))} Uhr${e.ma?' · '+esc(e.ma):''}</span><button type="button" data-pdel="${esc(e.id)}">Löschen</button><div class="pt">${esc(e.txt)}</div></li>`).join('')
+    :'<li class="none">Noch keine Einträge.</li>';
+}
+$('pAdd').onclick=()=>{const t=$('pTxt').value.trim();if(!t){toast('Bitte erst etwas eintragen');$('pTxt').focus();return}
+  prot.push({id:'p'+Date.now().toString(36),t:new Date().toISOString(),ma:$('bearb').value,txt:t.slice(0,4000)});$('pTxt').value='';pRender();renderQuote();persist();
+  toast(curNr?'Eintrag hinzugefügt – beim Speichern ins Archiv übernommen':'Eintrag hinzugefügt ✓')};
+$('pTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('pAdd').click()}});
+$('pHint').textContent='Tipp: Strg + Enter fügt den Eintrag hinzu. Name und Uhrzeit werden automatisch ergänzt.';
+$('pList').addEventListener('click',e=>{const b=e.target.closest('[data-pdel]');if(!b)return;
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Wirklich?';return}
+  prot=prot.filter(x=>x.id!==b.dataset.pdel);pRender();renderQuote();persist()});
+pRender();
 
 /* ---------- Discord-Text ---------- */
 $('copy').onclick=async()=>{
