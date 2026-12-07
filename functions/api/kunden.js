@@ -37,6 +37,7 @@ function sauber(d) {
     id: txt(d.id, 40),
     name: txt(d.name, 80).trim(),
     kontakt: txt(d.kontakt, 80),
+    telefon: txt(d.telefon, 40),
     rabatt: num(d.rabatt, 0),
     planung: num(d.planung, 10),
     anzahlung: num(d.anzahlung, 50),

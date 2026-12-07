@@ -109,6 +109,7 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 .klist .none{padding:10px 12px;color:var(--mute);font-size:14px}
 .kbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .ksel{margin-top:10px;border:2px solid var(--gold);background:var(--sel);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.ksel[hidden]{display:none}
 .ksel .kn{font-weight:700;font-size:17px}
 .ksel .kc{font-size:14px;color:var(--ink)}
 .ksel .kb{display:flex;flex-wrap:wrap;gap:8px}
@@ -148,10 +149,11 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
       <div class="grid2">
         <label>Kunde / Firma *<input id="kunde" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
         <label>Ansprechpartner<input id="kontakt" placeholder="Name im RP" autocomplete="off"></label>
+        <label>Telefon Ansprechpartner<input id="telefon" type="tel" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
         <label>Anlass<select id="art"></select></label>
         <label>Datum des Events<input id="datum" type="date"></label>
         <label>Ort / Treffpunkt<input id="ort" placeholder="z. B. Del Perro Pier" autocomplete="off"></label>
-        <label>Dein Name (Mitarbeiter)<input id="bearb" placeholder="Dein Name im RP" autocomplete="off"></label>
+        <label>Dein Name (Mitarbeiter)<select id="bearb"><option value="">Bitte auswählen …</option></select><span class="xs" id="maTel"></span></label>
       </div>
     </div>
 
@@ -227,11 +229,18 @@ const fresh=()=>DEF.map((x,i)=>norm({...x,id:'d'+i}));
 const items=fresh();
 const CUSTCAT='Sonderleistung';
 let qty=load('narco3-qty',{}), exOn=load('narco4-exon',{}), exQ=load('narco4-exq',{}), customs=load('narco4-cust',[]), filter='Alle';
-const fields=['kunde','kontakt','art','datum','ort','bearb','rabatt','express'];
+const MA=[['Timo Hoffmann','(5) 656-6349'],['Tyson Smoke','(8) 0561048'],['Natalie Berger','(6) 3698943'],['Eddy Stein','(9) 0330916'],['Chris Grimm','(9) 8193632'],['Svetlana Smirnov','(9) 1370392'],['Valentina Morreti','(9) 5931928'],['Antonia Kwiatkowska','(5) 4958777'],['Ricardo Cruz','(9) 7854234'],['Luciano Delmaro','(6) 7696941'],['Nadja Winter','(9) 2935998']];
+$('bearb').insertAdjacentHTML('beforeend',MA.slice().sort((a,b)=>a[0].localeCompare(b[0],'de')).map(m=>`<option value="${esc(m[0])}">${esc(m[0])}</option>`).join(''));
+const maTel=()=>(MA.find(m=>m[0]===$('bearb').value)||[])[1]||'';
+const maTxt=()=>$('bearb').value?$('bearb').value+(maTel()?' · Tel. '+maTel():''):'';
+const maShow=()=>{$('maTel').textContent=maTel()?'Tel. '+maTel():''};
+$('bearb').addEventListener('change',maShow);
+const fields=['kunde','kontakt','telefon','art','datum','ort','bearb','rabatt','express'];
 $('art').innerHTML=ARTEN.map(a=>`<option>${esc(a)}</option>`).join('');
 const f0=load('narco3-form',{});
 fields.forEach(k=>{if(f0[k]!=null&&$(k))$(k).value=f0[k]});
 if(+$('rabatt').value||+$('express').value)$('disc').open=true;
+maShow();
 const num=id=>Math.max(0,parseFloat($(id).value)||0);
 const q=it=>it.cust?it.qn:(qty[it.id]||0);
 const K=(it,x)=>it.id+':'+x.k;
@@ -347,7 +356,7 @@ $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 fields.forEach(k=>$(k).addEventListener('input',()=>{renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  qty={};exOn={};exQ={};customs=[];kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
+  qty={};exOn={};exQ={};customs=[];kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
@@ -358,7 +367,7 @@ const dateTxt=()=>$('datum').value?new Date($('datum').value+'T12:00').toLocaleD
 /* Gemeinsamer Speicher: /api/kunden auf Cloudflare. Ist er nicht erreichbar, wird nur auf diesem Gerät gespeichert. */
 let KUNDEN_API=/^https?:$/.test(location.protocol)&&!/(^|\.)claude|usercontent|github\.io$|^127\.|^localhost$/.test(location.hostname)?'/api/kunden':'';
 let kunden=[],kLoaded=false;
-const kNorm=k=>({id:String(k.id||''),name:String(k.name||'').trim(),kontakt:String(k.kontakt||''),rabatt:Math.max(0,+k.rabatt||0),
+const kNorm=k=>({id:String(k.id||''),name:String(k.name||'').trim(),kontakt:String(k.kontakt||''),telefon:String(k.telefon||''),rabatt:Math.max(0,+k.rabatt||0),
   planung:(k.planung===''||k.planung==null||isNaN(+k.planung))?10:Math.max(0,+k.planung),anzahlung:(k.anzahlung===''||k.anzahlung==null||isNaN(+k.anzahlung))?50:Math.max(0,Math.min(100,+k.anzahlung)),
   sp:(k.sp&&typeof k.sp==='object')?k.sp:{},notiz:String(k.notiz||'')});
 const kSort=()=>kunden.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -382,8 +391,8 @@ function kCond(k){const c=[];if(k.rabatt)c.push(pc(k.rabatt)+' % Rabatt');if(k.p
   const n=Object.keys(k.sp).filter(x=>k.sp[x]>0).length;if(n)c.push(n+' Sonderpreis'+(n>1?'e':''));return c.length?c.join(' · '):'Standardkonditionen'}
 function kRenderList(){
   const t=$('kSearch').value.trim().toLowerCase();
-  const m=kunden.filter(k=>!t||k.name.toLowerCase().includes(t)||k.kontakt.toLowerCase().includes(t)).slice(0,30);
-  $('kList').innerHTML=!kLoaded?'<li class="none">Wird geladen …</li>':m.length?m.map(k=>`<li role="option"><button type="button" data-kid="${esc(k.id)}">${esc(k.name)}<small>${esc(k.kontakt?k.kontakt+' · ':'')}${esc(kCond(k))}</small></button></li>`).join(''):`<li class="none">${kunden.length?'Kein Kunde gefunden.':'Noch keine Stammkunden angelegt.'}</li>`;
+  const m=kunden.filter(k=>!t||k.name.toLowerCase().includes(t)||k.kontakt.toLowerCase().includes(t)||k.telefon.includes(t)).slice(0,30);
+  $('kList').innerHTML=!kLoaded?'<li class="none">Wird geladen …</li>':m.length?m.map(k=>`<li role="option"><button type="button" data-kid="${esc(k.id)}">${esc(k.name)}<small>${esc(k.kontakt?k.kontakt+' · ':'')}${esc(k.telefon?k.telefon+' · ':'')}${esc(kCond(k))}</small></button></li>`).join(''):`<li class="none">${kunden.length?'Kein Kunde gefunden.':'Noch keine Stammkunden angelegt.'}</li>`;
   $('kList').hidden=false;$('kSearch').setAttribute('aria-expanded','true');
 }
 function kHide(){$('kList').hidden=true;$('kSearch').setAttribute('aria-expanded','false')}
@@ -393,7 +402,7 @@ function kRenderSel(){
   b.hidden=false;b.innerHTML=`<div class="kn">★ ${esc(kd.name)}</div><div class="kc">${esc(kCond(kd))}${sp?'<br>Sonderpreise: '+sp:''}${kd.notiz?'<br><i>'+esc(kd.notiz)+'</i>':''}</div>
    <div class="kb"><button type="button" data-kedit>Konditionen bearbeiten</button><button type="button" data-kclear>Kunde abwählen</button></div>`;
 }
-function kSelect(k){kd=k;save('narco5-kd',k?k.id:'');if(k){$('kunde').value=k.name;if(k.kontakt)$('kontakt').value=k.kontakt}
+function kSelect(k){kd=k;save('narco5-kd',k?k.id:'');if(k){$('kunde').value=k.name;$('kontakt').value=k.kontakt||'';$('telefon').value=k.telefon||''}
   $('kSearch').value='';kHide();kRenderSel();update();if(k)toast(`${k.name} ausgewählt ✓`)}
 function kRestore(){const id=load('narco5-kd','');if(id&&!kd){const k=kunden.find(x=>x.id===id);if(k){kd=k;kRenderSel();update()}}
   else if(kd){const k=kunden.find(x=>x.id===kd.id);kd=k||null;kRenderSel();update()}}
@@ -417,6 +426,7 @@ function kForm(k){
    <form class="kform" id="kF" novalidate>
     <label>Kunde / Firma *<input name="name" value="${esc(k.name)}" placeholder="z. B. Vanilla Unicorn" autocomplete="off"></label>
     <label>Ansprechpartner<input name="kontakt" value="${esc(k.kontakt)}" placeholder="Name im RP" autocomplete="off"></label>
+    <label>Telefon Ansprechpartner<input name="telefon" type="tel" value="${esc(k.telefon)}" placeholder="z. B. (5) 123-4567" autocomplete="off"></label>
     <div class="grid2">
      <label>Rabatt in %<input name="rabatt" type="number" min="0" max="100" inputmode="decimal" value="${k.rabatt||''}" placeholder="0"><div class="hint">Gilt auf den ganzen Auftrag.</div></label>
      <label>Planungspauschale in %<input name="planung" type="number" min="0" max="100" inputmode="decimal" value="${k.planung}"><div class="hint">Standard: 10</div></label>
@@ -442,7 +452,7 @@ function kForm(k){
     const name=f.name.value.trim();if(!name){$('kErr').hidden=false;$('kErr').textContent='Bitte einen Namen eintragen.';f.name.focus();return}
     if(kunden.some(x=>x.id!==k.id&&x.name.toLowerCase()===name.toLowerCase())){$('kErr').hidden=false;$('kErr').textContent='Diesen Kunden gibt es schon. Bitte in der Suche auswählen.';return}
     const sp={};f.querySelectorAll('.sprow').forEach(r=>{const v=parseFloat(r.querySelector('[data-spv]').value);if(v>0)sp[r.querySelector('[data-spn]').value]=v});
-    const nk=kNorm({id:k.id||('k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),name,kontakt:f.kontakt.value.trim(),rabatt:f.rabatt.value,planung:f.planung.value,anzahlung:f.anzahlung.value,sp,notiz:f.notiz.value.trim()});
+    const nk=kNorm({id:k.id||('k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),name,kontakt:f.kontakt.value.trim(),telefon:f.telefon.value.trim(),rabatt:f.rabatt.value,planung:f.planung.value,anzahlung:f.anzahlung.value,sp,notiz:f.notiz.value.trim()});
     const b=$('kSave');b.disabled=true;b.textContent='Speichert …';
     if(await kSave(nk,false)){kClose();kSelect(kunden.find(x=>x.id===nk.id)||nk);toast(isNew?`${name} angelegt ✓`:'Gespeichert ✓')}
     else{b.disabled=false;b.textContent='Speichern'}
@@ -454,7 +464,7 @@ kLoad();
 $('copy').onclick=async()=>{
   const r=calc();if(!r.sel.length){toast('Bitte zuerst eine Leistung hinzufügen');return}
   const t=[`**NARCO ENTERTAINMENT – Kostenvoranschlag ${nr()}**`,
-   `Kunde: ${$('kunde').value||'–'}${$('kontakt').value?' ('+$('kontakt').value+')':''}`,
+   `Kunde: ${$('kunde').value||'–'}${$('kontakt').value?' ('+$('kontakt').value+')':''}${$('telefon').value?' · Tel. '+$('telefon').value:''}`,
    `Anlass: ${$('art').value} · ${dateTxt()} · ${$('ort').value||'Ort offen'}`,'',
    ...r.sel.flatMap(parts).map(p=>`• ${p.name} – ${p.qty} (${p.calc}): ${p.free?'kostenlos':money(p.amt)}${p.note?` _(${p.note})_`:''}`),'',
    `Leistungen: ${money(r.serv)}`,`Planungspauschale (${pc(r.pP)} %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`,
@@ -464,7 +474,7 @@ $('copy').onclick=async()=>{
    `**Gesamt: ${money(r.tot)}**`,
    `Anzahlung ${pc(r.aP)} % (vorab): ${money(r.adv)}`,`Restbetrag: ${money(r.later)}`,'',
    '_Unverbindlicher Kostenvoranschlag. Änderungen nach Absprache vorbehalten._',
-   $('bearb').value?`Erstellt von: ${$('bearb').value}`:null].filter(l=>l!==null).join('\n');
+   maTxt()?`Ihr Ansprechpartner bei NARCO: ${maTxt()}`:null].filter(l=>l!==null).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Text kopiert ✓ – jetzt in Discord einfügen')}catch(e){toast('Kopieren wurde vom Browser blockiert')}
 };
 
@@ -487,10 +497,10 @@ function buildPdf(){
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MU);
   T('Nr. '+nr(),W-M,y-6,{align:'right'});T('Erstellt am '+new Date().toLocaleDateString('de-DE'),W-M,y,{align:'right'});
   y+=10;
-  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Anlass',$('art').value],['Datum',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Erstellt von',$('bearb').value||'-']];
+  const info=[['Kunde',$('kunde').value||'-'],['Ansprechpartner',$('kontakt').value||'-'],['Telefon Ansprechpartner',$('telefon').value||'-'],['Anlass',$('art').value],['Datum',dateTxt()],['Ort / Treffpunkt',$('ort').value||'-'],['Erstellt von (NARCO)',maTxt()||'-']];
   info.forEach((it,i)=>{const x=i%2?W/2+4:M,yy=y+Math.floor(i/2)*11;
     doc.setFontSize(9);doc.setTextColor(...MU);T(it[0],x,yy);doc.setFontSize(10.5);doc.setTextColor(...INK);doc.setFont('helvetica','bold');
-    T(doc.splitTextToSize(pdfSafe(it[1]),W/2-M-6)[0],x,yy+4.8);doc.setFont('helvetica','normal')});
+    T(doc.splitTextToSize(pdfSafe(it[1]),(i===info.length-1&&i%2===0)?W-2*M:W/2-M-6)[0],x,yy+4.8);doc.setFont('helvetica','normal')});
   y+=Math.ceil(info.length/2)*11+6;
   const cx=[M,128,W-M];
   const head=()=>{doc.setFillColor(...PL);doc.rect(M,y-5.5,W-2*M,8,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(9.5);
