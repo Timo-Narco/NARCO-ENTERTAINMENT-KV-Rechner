@@ -3,6 +3,7 @@
 
 const INDEX = 'angebote-index';
 const MAX = 5000;
+const STATUS = ['offen', 'angenommen', 'abgelehnt'];
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -66,6 +67,18 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: true, liste });
   }
 
+  if (d.action === 'status') {
+    const nr = txt(d.nr, 60);
+    const status = STATUS.includes(d.status) ? d.status : 'offen';
+    const e = liste.find((x) => x.nr === nr);
+    if (!e) return json({ fehler: 'nicht gefunden' }, 404);
+    e.status = status;
+    const voll = await env.KUNDEN.get('angebot:' + nr, 'json');
+    if (voll) await env.KUNDEN.put('angebot:' + nr, JSON.stringify({ ...voll, status }));
+    await env.KUNDEN.put(INDEX, JSON.stringify(liste));
+    return json({ ok: true, liste });
+  }
+
   if (d.action === 'save') {
     const s = d.state && typeof d.state === 'object' ? d.state : null;
     if (!s) return json({ fehler: 'Angebot fehlt' }, 400);
@@ -84,6 +97,8 @@ export async function onRequestPost({ request, env }) {
       anlass: txt(d.anlass),
       eventdatum: txt(d.eventdatum, 20),
       summe: Number(d.summe) || 0,
+      status: alt && alt.status ? alt.status : 'offen',
+      res: Array.isArray(d.res) ? d.res.slice(0, 50).map((x) => txt(x, 80)) : [],
       erstellt: alt ? alt.erstellt : jetzt,
       geaendert: jetzt,
     };

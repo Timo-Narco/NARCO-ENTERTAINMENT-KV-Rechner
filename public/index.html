@@ -110,6 +110,16 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
 .kbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .ksel{margin-top:10px;border:2px solid var(--gold);background:var(--sel);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
 .ksel[hidden]{display:none}
+.av{font-size:13px;font-weight:700;border-radius:8px;padding:5px 9px;line-height:1.35}
+.av.busy{background:#fde2e6;color:#9b1230;border:1px solid #f3a8b6}
+.av.req{background:#fff3d6;color:#7a5300;border:1px solid #f0d38a}
+.av.free{background:#e3f6e7;color:#1d6b33;border:1px solid #b5e2c0}
+.av small{display:block;font-weight:500}
+.avwarn{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#5a1430;border:1px solid #ff8fa8;color:#ffd6df;font-size:14px}
+.avwarn[hidden]{display:none}
+.stsel{min-height:40px;padding:6px 10px;width:auto;margin:0}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;margin-left:6px;vertical-align:middle}
+.badge.offen{background:#ece4f7;color:#4a2a78}.badge.angenommen{background:#e3f6e7;color:#1d6b33}.badge.abgelehnt{background:#f1f1f1;color:#777}
 .hbtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
 .hbtns button{background:transparent;color:#f3e7c4;border-color:#8a6fb5}
 .qstate{font-size:13px;color:#cbb7e6;margin-top:2px}
@@ -183,6 +193,7 @@ details.disc input{background:#1a0833;color:#fff;border-color:#6b4b96}
     <div class="qstate" id="qstate"></div>
     <div class="big" id="total">$0</div>
     <ul class="lines" id="lines"></ul>
+    <div class="avwarn" id="avWarn" role="alert" hidden></div>
     <div class="sum" id="sum"></div>
     <details class="disc" id="disc">
       <summary>Rabatt oder Zuschlag geben (optional)</summary>
@@ -308,7 +319,7 @@ function renderList(){
       ${it.ex.map(x=>extraHtml(it,x)).join('')}
       <div class="amt"><span>Summe</span><span>${money(lineTotal(it))}</span></div>`
       :`<button type="button" class="gold" data-d="1">+ Hinzufügen</button>`;
-    return `<div class="card${n?' on':''}" data-id="${esc(it.id)}"><div class="t">${esc(it.n)}</div><div class="pr">${priceTxt(it)}</div>
+    return `<div class="card${n?' on':''}" data-id="${esc(it.id)}"><div class="t">${esc(it.n)}</div><div class="pr">${priceTxt(it)}</div>${availHtml(it)}
       <div class="meta">${meta.join('<br>')}${it.note?`${meta.length?'<br>':''}<i>${esc(it.note)}</i>`:''}</div><div class="act">${act}</div></div>`}).join('')+'</div>').join('')
     +(filter==='Alle'||filter===CUSTCAT?customCard():'');
 }
@@ -322,7 +333,24 @@ function calc(){
   const adv=tot*aP/100;
   return {sel,serv,plan,sub,krab,rab,exp,tot,adv,later:tot-adv,pP,aP,kP};
 }
-let curNr=load('narco6-nr',''),savedHash=load('narco6-hash',''),silent=false;
+let curNr=load('narco6-nr',''),savedHash=load('narco6-hash',''),silent=false,archListe=[];
+/* Verfügbarkeit: Fahrzeuge, Luftfahrt und Locations gibt es je einmal pro Tag */
+const EXKL=['Fahrzeuge','Luftfahrt','Locations'];
+const STAT={offen:'Offen',angenommen:'Angenommen',abgelehnt:'Abgelehnt'};
+const dShort=v=>v?new Date(v+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'';
+function avail(it){
+  const d=$('datum').value;if(!d||!EXKL.includes(it.c))return null;
+  const hits=archListe.filter(a=>a.nr!==curNr&&a.eventdatum===d&&a.status!=='abgelehnt'&&Array.isArray(a.res)&&a.res.includes(it.n));
+  const busy=hits.filter(a=>a.status==='angenommen');
+  return {lvl:busy.length?'busy':hits.length?'req':'free',hits:busy.length?busy:hits};
+}
+function availHtml(it){
+  const a=avail(it);if(!a)return '';const d=dShort($('datum').value);
+  const who=a.hits.slice(0,3).map(h=>`${esc(h.kunde||'–')} (${esc(h.nr)})`).join(', ');
+  if(a.lvl==='busy')return `<div class="av busy">⛔ Am ${d} bereits gebucht<small>${who}</small></div>`;
+  if(a.lvl==='req')return `<div class="av req">⚠ Am ${d} schon angefragt<small>${who}</small></div>`;
+  return `<div class="av free">✓ Am ${d} frei</div>`;
+}
 const kuerzel=()=>($('kunde').value.trim().replace(/\s/g,'').slice(0,3)||'XXX').toUpperCase();
 function nr(){return curNr||'Neues Angebot'}
 const snapKey=()=>{const f={};fields.forEach(k=>f[k]=$(k).value);return JSON.stringify({f,qty,exOn,exQ,customs,kd:kd?kd.id:null})};
@@ -332,6 +360,8 @@ function setSaved(n){curNr=n;savedHash=n?snapKey():'';save('narco6-nr',curNr);sa
 function renderQuote(){
   const r=calc();
   $('qnr').textContent='Kostenvoranschlag · '+nr();
+  const cf=r.sel.filter(i=>!i.cust).map(i=>({i,a:avail(i)})).filter(x=>x.a&&x.a.lvl!=='free');
+  $('avWarn').hidden=!cf.length;$('avWarn').innerHTML=cf.map(x=>`${x.a.lvl==='busy'?'⛔':'⚠'} <b>${esc(x.i.n)}</b> ist am ${dShort($('datum').value)} ${x.a.lvl==='busy'?'bereits gebucht':'schon angefragt'}: ${x.a.hits.slice(0,2).map(h=>esc(h.kunde||h.nr)).join(', ')}`).join('<br>');
   const dirty=isDirty();const qs=$('qstate');qs.className='qstate'+(curNr&&!dirty?' ok':'');qs.textContent=!curNr?'Nummer wird beim Speichern oder PDF vergeben':dirty?'Geändert – wird beim nächsten Speichern/PDF aktualisiert':'Im Archiv gespeichert ✓';
   $('total').textContent=$('barTot').textContent=money(r.tot);
   $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${p.free?'kostenlos':money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
@@ -374,7 +404,7 @@ $('list').addEventListener('change',e=>{
 });
 $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const it=items.find(i=>i.id===b.dataset.rm);delete qty[it.id];dropEx(it);update();return}
   const c=e.target.closest('[data-crm]');if(c)removeCustom(c.dataset.crm)});
-fields.forEach(k=>$(k).addEventListener('input',()=>{renderQuote();persist()}));
+fields.forEach(k=>$(k).addEventListener('input',()=>{if(k==='datum')renderList();renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
   setSaved('');qty={};exOn={};exQ={};customs=[];kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
@@ -501,9 +531,10 @@ async function archReq(body){
   let liste=load('narco6-arch',[]);
   if(!body)return liste;
   if(body.action==='delete'){liste=liste.filter(x=>x.nr!==body.nr);save('narco6-arch',liste);return {ok:true,liste}}
+  if(body.action==='status'){const e=liste.find(x=>x.nr===body.nr);if(e)e.status=body.status;save('narco6-arch',liste);return {ok:true,liste}}
   let nr=body.nr;if(!nr||!liste.some(x=>x.nr===nr)){const k='narco6-ctr-'+today(),n=(+load(k,0)||0)+1;save(k,n);nr=`KV-${today()}-${String(n).padStart(2,'0')}-${body.kuerzel}`}
   const alt=liste.find(x=>x.nr===nr),jetzt=new Date().toISOString();
-  const e={nr,kunde:body.kunde,mitarbeiter:body.mitarbeiter,anlass:body.anlass,eventdatum:body.eventdatum,summe:body.summe,erstellt:alt?alt.erstellt:jetzt,geaendert:jetzt,state:body.state};
+  const e={nr,kunde:body.kunde,mitarbeiter:body.mitarbeiter,anlass:body.anlass,eventdatum:body.eventdatum,summe:body.summe,status:alt&&alt.status?alt.status:'offen',res:body.res||[],erstellt:alt?alt.erstellt:jetzt,geaendert:jetzt,state:body.state};
   liste=[e,...liste.filter(x=>x.nr!==nr)];save('narco6-arch',liste);return {ok:true,nr,liste};
 }
 async function saveAngebot(){
@@ -511,12 +542,12 @@ async function saveAngebot(){
   if(!r.sel.length){toast('Bitte zuerst bei Schritt 2 eine Leistung hinzufügen');return false}
   if(!$('kunde').value.trim()){toast('Bitte bei Schritt 1 den Kundennamen eintragen');$('kunde').focus();return false}
   if(curNr&&!isDirty())return true;
-  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),state:snapshot()});
-    setSaved(d.nr);return true}
+  try{const d=await archReq({action:'save',nr:curNr,kuerzel:kuerzel(),kunde:$('kunde').value.trim(),mitarbeiter:$('bearb').value,anlass:$('art').value,eventdatum:$('datum').value,summe:Math.round(r.tot),res:items.filter(i=>q(i)>0&&EXKL.includes(i.c)).map(i=>i.n),state:snapshot()});
+    if(Array.isArray(d.liste))archListe=d.liste.map(({state,...x})=>x);setSaved(d.nr);renderList();return true}
   catch(e){toast('Speichern im Archiv fehlgeschlagen – bitte nochmal versuchen');return false}
 }
 $('saveA').onclick=async()=>{const neu=!curNr;if(await saveAngebot())toast(neu?`Gespeichert als ${curNr} ✓`:'Im Archiv aktualisiert ✓')};
-const aOv=$('aOv'),aDlg=$('aDlg');let archListe=[];
+const aOv=$('aOv'),aDlg=$('aDlg');
 function aClose(){aOv.classList.remove('open');document.body.style.overflow=''}
 aOv.addEventListener('click',e=>{if(e.target===aOv)aClose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&aOv.classList.contains('open'))aClose()});
@@ -524,8 +555,8 @@ const dDE=iso=>{try{return new Date(iso).toLocaleDateString('de-DE')}catch(e){re
 function aRender(){
   const t=($('aSearch')?.value||'').trim().toLowerCase();
   const m=archListe.filter(a=>!t||[a.nr,a.kunde,a.mitarbeiter,a.anlass].join(' ').toLowerCase().includes(t));
-  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}</div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dDE(a.eventdatum+'T12:00')):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}</small></div>
-    <div class="as">${money(+a.summe||0)}</div><div class="ab"><button type="button" class="gold" data-aopen="${esc(a.nr)}">Öffnen</button><button type="button" data-acopy="${esc(a.nr)}">Als neues Angebot kopieren</button><button type="button" data-adel="${esc(a.nr)}">Löschen</button></div></li>`).join('')
+  $('aList').innerHTML=m.length?m.map(a=>`<li class="${a.nr===curNr?'cur':''}"><div><div class="an">${esc(a.nr)}<span class="badge ${esc(a.status||'offen')}">${esc(STAT[a.status]||'Offen')}</span></div><small>${esc(a.kunde||'–')} · ${esc(a.anlass||'')}${a.eventdatum?' am '+esc(dDE(a.eventdatum+'T12:00')):''}</small><small>erstellt ${esc(dDE(a.erstellt))}${a.mitarbeiter?' von '+esc(a.mitarbeiter):''}${a.geaendert&&a.geaendert!==a.erstellt?' · geändert '+esc(dDE(a.geaendert)):''}</small></div>
+    <div class="as">${money(+a.summe||0)}</div><div class="ab"><button type="button" class="gold" data-aopen="${esc(a.nr)}">Öffnen</button><button type="button" data-acopy="${esc(a.nr)}">Als neues Angebot kopieren</button><select class="stsel" data-astat="${esc(a.nr)}" aria-label="Status ${esc(a.nr)}">${Object.entries(STAT).map(([k,v])=>`<option value="${k}"${(a.status||'offen')===k?' selected':''}>${v}</option>`).join('')}</select><button type="button" data-adel="${esc(a.nr)}">Löschen</button></div></li>`).join('')
     :`<li class="none">${archListe.length?'Kein Angebot gefunden.':'Noch keine Angebote gespeichert. Angebote landen hier automatisch, sobald ein PDF erstellt oder „Im Archiv speichern“ getippt wird.'}</li>`;
 }
 async function aOpen(){
@@ -537,6 +568,10 @@ async function aOpen(){
   $('aInfo').textContent=archListe.length+' Angebote'+(ARCH_API?'':' · nur auf diesem Gerät gespeichert');aRender();$('aSearch').focus();
 }
 $('archOpen').onclick=aOpen;
+aDlg.addEventListener('change',async e=>{const sel=e.target.closest('[data-astat]');if(!sel)return;
+  try{const d=await archReq({action:'status',nr:sel.dataset.astat,status:sel.value});if(d.liste)archListe=d.liste.map(({state,...x})=>x);aRender();update();toast('Status geändert ✓')}catch(err){toast('Status konnte nicht geändert werden')}});
+async function archRefresh(){try{const l=await archReq(null);if(Array.isArray(l)){archListe=l.map(({state,...x})=>x);renderList();renderQuote()}}catch(e){}}
+archRefresh();setInterval(()=>{if(!document.hidden&&!aOv.classList.contains('open'))archRefresh()},60000);
 aDlg.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-aclose')){aClose();return}
@@ -544,12 +579,12 @@ aDlg.addEventListener('click',async e=>{
   if(b.dataset.adel){
     if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Wirklich löschen? Nochmal tippen';return}
     try{const d=await archReq({action:'delete',nr:nrx});archListe=d.liste||archListe.filter(x=>x.nr!==nrx);
-      if(curNr===nrx)setSaved('');
+      if(curNr===nrx)setSaved('');update();
       $('aInfo').textContent=archListe.length+' Angebote'+(ARCH_API?'':' · nur auf diesem Gerät gespeichert');aRender();toast(`${nrx} gelöscht`)}
     catch(err){toast('Löschen fehlgeschlagen')}
     return}
   let a=archListe.find(x=>x.nr===nrx);
-  if(a&&!a.state&&ARCH_API){try{const r=await fetch(ARCH_API+'?nr='+encodeURIComponent(nrx),{cache:'no-store'});a=await r.json()}catch(err){a=null}}
+  if(a&&!a.state){if(ARCH_API){try{const r=await fetch(ARCH_API+'?nr='+encodeURIComponent(nrx),{cache:'no-store'});a=await r.json()}catch(err){a=null}}else a=load('narco6-arch',[]).find(x=>x.nr===nrx)}
   if(!a||!a.state){toast('Angebot konnte nicht geladen werden');return}
   restore(a.state);
   if(b.dataset.aopen){setSaved(nrx);toast(`${nrx} geöffnet`)}else{setSaved('');toast('Kopie erstellt – bekommt beim Speichern eine neue Nummer')}
