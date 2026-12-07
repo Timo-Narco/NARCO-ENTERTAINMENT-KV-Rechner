@@ -246,7 +246,7 @@ const lineTotal=it=>baseCost(it)+(it.ex||[]).reduce((s,x)=>s+exCost(it,x),0);
 const priceTxt=it=>spOf(it)?`<i>★ Sonderpreis ${money(spOf(it))} ${UN[it.u][0]}</i><br><s>${money(it.p1||it.p)}</s> regulär`:(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
 const calcTxt=it=>{const n=q(it);if(spOf(it))return `${n} × ${money(spOf(it))} (Sonderpreis)`;if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
 const parts=it=>{
-  if(it.cust)return [{id:it.id,cust:1,name:it.n,qty:`${it.qn} Stk.`,calc:`${it.qn} × ${money(it.p)}`,amt:baseCost(it),note:'Sonderleistung'}];
+  if(it.cust)return [{id:it.id,cust:1,free:!(it.p>0),name:it.n,qty:`${it.qn} Stk.`,calc:it.p>0?`${it.qn} × ${money(it.p)}`:'kostenlos',amt:baseCost(it),note:'Sonderleistung'}];
   const n=q(it),r=[{id:it.id,name:it.n+(isFix(it)?' (Festpreis)':''),qty:isFix(it)?'ganzer Abend':`${n} ${UN[it.u][1]}`,calc:calcTxt(it),amt:baseCost(it),note:it.note}];
   it.ex.forEach(x=>{const h=exH(it,x);if(exAct(it,x)&&h>0)r.push({id:it.id,sub:1,name:`${x.n} für ${it.n}`,qty:`${h} Std.`,calc:`${h} × ${money(x.p)}`,amt:exCost(it,x),note:''})});return r};
 const clampQ=(it,v)=>{v=Math.max(0,Math.floor(v)||0);return it.max?Math.min(it.max,v):v};
@@ -263,11 +263,11 @@ function extraHtml(it,x){
      :`<div class="xs">${esc(x.off||'Nicht gebucht.')}</div>`}</div>`;
 }
 function customCard(){
-  const list=customs.map(c=>`<li><span>${esc(c.n)}<small>${c.qn} × ${money(c.p)}</small></span><b>${money(c.qn*c.p)}</b><button type="button" class="x2" data-crm="${esc(c.id)}" aria-label="${esc(c.n)} entfernen">✕</button></li>`).join('');
+  const list=customs.map(c=>`<li><span>${esc(c.n)}<small>${c.qn} × ${c.p>0?money(c.p):'kostenlos'}</small></span><b>${c.p>0?money(c.qn*c.p):'kostenlos'}</b><button type="button" class="x2" data-crm="${esc(c.id)}" aria-label="${esc(c.n)} entfernen">✕</button></li>`).join('');
   return `<div class="cat">${CUSTCAT}</div><div class="cards"><div class="card cust${customs.length?' on':''}">
     <div class="t">Sonderleistung frei eintragen</div><div class="meta">Für Spezialaufträge: Bezeichnung und Preis selbst festlegen.</div>
     <div class="cf"><label>Was wird gemacht?<input id="cN" placeholder="z. B. Sonderdeko Gold" autocomplete="off"></label>
-    <label>Preis in $ (pro Stück)<input id="cP" type="number" min="0" step="1000" inputmode="numeric" placeholder="z. B. 250000"></label>
+    <label>Preis in $ (pro Stück)<input id="cP" type="number" min="0" step="1000" inputmode="numeric" placeholder="z. B. 250000 (0 = kostenlos)"></label>
     <label>Menge<input id="cQ" type="number" min="1" step="1" inputmode="numeric" value="1"></label></div>
     <button type="button" class="gold" id="cAdd">+ Sonderleistung hinzufügen</button>
     ${list?`<ul class="clist">${list}</ul>`:''}</div></div>`;
@@ -304,7 +304,7 @@ function renderQuote(){
   const r=calc();
   $('qnr').textContent='Kostenvoranschlag · '+nr();
   $('total').textContent=$('barTot').textContent=money(r.tot);
-  $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
+  $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${p.free?'kostenlos':money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
     :'<li class="empty">Noch leer. Wähle links bei Schritt 2 eine Leistung aus.</li>';
   const s=[['Leistungen',money(r.serv)],[`Planungspauschale ${pc(r.pP)} %`,'+ '+money(r.plan)],['Zwischensumme',money(r.sub)]];
   if(r.krab)s.push([`Stammkundenrabatt ${pc(r.kP)} %`,'− '+money(r.krab)]);
@@ -325,7 +325,7 @@ $('list').addEventListener('click',e=>{
   if(e.target.closest('#cAdd')){
     const n=$('cN').value.trim(),pr=parseFloat($('cP').value),qn=Math.max(1,Math.floor(parseFloat($('cQ').value)||1));
     if(!n){toast('Bitte eintragen, was gemacht wird');$('cN').focus();return}
-    if(!(pr>0)){toast('Bitte einen Preis eintragen');$('cP').focus();return}
+    if($('cP').value.trim()===''||!(pr>=0)){toast('Bitte einen Preis eintragen (0 = kostenlos)');$('cP').focus();return}
     customs.push({id:'c'+Date.now(),n,p:pr,qn});update();toast(`„${n}“ hinzugefügt ✓`);return}
   const cr=e.target.closest('[data-crm]');if(cr){removeCustom(cr.dataset.crm);return}
   const card=e.target.closest('[data-id]');if(!card)return;const it=items.find(i=>i.id===card.dataset.id);
@@ -456,7 +456,7 @@ $('copy').onclick=async()=>{
   const t=[`**NARCO ENTERTAINMENT – Kostenvoranschlag ${nr()}**`,
    `Kunde: ${$('kunde').value||'–'}${$('kontakt').value?' ('+$('kontakt').value+')':''}`,
    `Anlass: ${$('art').value} · ${dateTxt()} · ${$('ort').value||'Ort offen'}`,'',
-   ...r.sel.flatMap(parts).map(p=>`• ${p.name} – ${p.qty} (${p.calc}): ${money(p.amt)}${p.note?` _(${p.note})_`:''}`),'',
+   ...r.sel.flatMap(parts).map(p=>`• ${p.name} – ${p.qty} (${p.calc}): ${p.free?'kostenlos':money(p.amt)}${p.note?` _(${p.note})_`:''}`),'',
    `Leistungen: ${money(r.serv)}`,`Planungspauschale (${pc(r.pP)} %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`,
    r.krab?`Stammkundenrabatt (${pc(r.kP)} %): −${money(r.krab)}`:null,
    r.rab?`Rabatt (${num('rabatt')} %): −${money(r.rab)}`:null,
@@ -502,7 +502,7 @@ function buildPdf(){
     const h=nm.length*4.6+det.length*3.8+3.5;
     if(y+h>258){doc.addPage();y=24;head()}
     if(k%2){doc.setFillColor(246,241,251);doc.rect(M,y-5,W-2*M,h,'F')}
-    doc.setFontSize(10);doc.setTextColor(...INK);T(nm,cx[0]+3,y);T(p.qty,cx[1],y);T(pm(p.amt),cx[2]-3,y,{align:'right'});
+    doc.setFontSize(10);doc.setTextColor(...INK);T(nm,cx[0]+3,y);T(p.qty,cx[1],y);T(p.free?'kostenlos':pm(p.amt),cx[2]-3,y,{align:'right'});
     doc.setFontSize(8.5);doc.setTextColor(...MU);T(det,cx[0]+3,y+nm.length*4.6-0.6);
     y+=h});
   doc.setDrawColor(...GD);doc.setLineWidth(.5);doc.line(M,y-2,W-M,y-2);y+=5;
