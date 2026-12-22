@@ -44,11 +44,11 @@ const maTel=()=>(MA.find(m=>m[0]===$('bearb').value)||[])[1]||'';
 const maTxt=()=>$('bearb').value?$('bearb').value+(maTel()?' · Tel. '+maTel():''):'';
 const maShow=()=>{$('maTel').textContent=maTel()?'Tel. '+maTel():''};
 $('bearb').addEventListener('change',maShow);
-const fields=['kunde','kontakt','telefon','art','datum','ort','bearb','rabatt','express'];
+const fields=['kunde','kontakt','telefon','art','datum','ort','bearb','rabatt','express','planOpt'];
 $('art').innerHTML=ARTEN.map(a=>`<option>${esc(a)}</option>`).join('');
 const f0=load('narco3-form',{});
 fields.forEach(k=>{if(f0[k]!=null&&$(k))$(k).value=k==='datum'?normDT(f0[k]):f0[k]});
-if(+$('rabatt').value||+$('express').value)$('disc').open=true;
+if(+$('rabatt').value||+$('express').value||$('planOpt').value)$('disc').open=true;
 maShow();
 const num=id=>Math.max(0,parseFloat($(id).value)||0);
 const q=it=>it.cust?it.qn:(qty[it.id]||0);
@@ -111,7 +111,7 @@ function renderList(){
 
 function calc(){
   const sel=items.filter(i=>q(i)>0).concat(customs.map(c=>({...c,cust:1})));
-  const pP=kd?kd.planung:PLAN*100, aP=kd?kd.anzahlung:ANZ*100, kP=kd?kd.rabatt:0;
+  const pP=$('planOpt').value==='aus'?0:(kd?kd.planung:PLAN*100), aP=kd?kd.anzahlung:ANZ*100, kP=kd?kd.rabatt:0;
   const serv=sel.reduce((s,i)=>s+lineTotal(i),0), plan=serv*pP/100, sub=serv+plan;
   const krab=sub*kP/100, rab=(sub-krab)*num('rabatt')/100, exp=(sub-krab-rab)*num('express')/100;
   const tot=sub-krab-rab+exp;
@@ -167,7 +167,7 @@ function renderQuote(){
   $('total').textContent=$('barTot').textContent=money(r.tot);
   $('lines').innerHTML=r.sel.length?r.sel.flatMap(parts).map(p=>`<li><span>${esc(p.name)}<small>${esc(p.qty)}</small></span><b>${p.free?'kostenlos':money(p.amt)}</b>${p.sub?'<span></span>':`<button type="button" class="x" ${p.cust?'data-crm':'data-rm'}="${esc(p.id)}" aria-label="${esc(p.name)} entfernen">✕</button>`}</li>`).join('')
     :'<li class="empty">Noch leer. Wähle links bei Schritt 2 eine Leistung aus.</li>';
-  const s=[['Leistungen',money(r.serv)],[`Planungspauschale ${pc(r.pP)} %`,'+ '+money(r.plan)],['Zwischensumme',money(r.sub)]];
+  const s=[['Leistungen',money(r.serv)],...(r.plan?[[`Planungspauschale ${pc(r.pP)} %`,'+ '+money(r.plan)],['Zwischensumme',money(r.sub)]]:[['Planungspauschale','entfällt']])];
   if(r.krab)s.push([`Stammkundenrabatt ${pc(r.kP)} %`,'− '+money(r.krab)]);
   if(r.rab)s.push([`Rabatt ${num('rabatt')} %`,'− '+money(r.rab)]);
   if(r.exp)s.push([`Express-Zuschlag ${num('express')} %`,'+ '+money(r.exp)]);
@@ -208,7 +208,7 @@ $('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
 fields.forEach(k=>$(k).addEventListener('input',()=>{if(k==='datum')renderList();renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pEd').innerHTML='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;
+  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pEd').innerHTML='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;$('planOpt').value='';
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();pRender();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
@@ -320,10 +320,10 @@ const today=()=>{const n=new Date();return ''+n.getFullYear()+String(n.getMonth(
 function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,prot,kd}}
 function restore(st){
   silent=true;try{
-    fields.forEach(k=>{if(st.f&&st.f[k]!=null&&$(k))$(k).value=k==='datum'?normDT(st.f[k]):st.f[k]});maShow();
+    fields.forEach(k=>{if(!$(k))return;const v=st.f?st.f[k]:null;if(v!=null)$(k).value=k==='datum'?normDT(v):v;else if(k==='planOpt')$(k).value=''});maShow();
     qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];prot=Array.isArray(st.prot)?st.prot:[];
     kd=st.kd?(kunden.find(x=>x.id===st.kd.id)||kNorm(st.kd)):null;save('narco5-kd',kd?kd.id:'');kRenderSel();
-    $('disc').open=!!(+$('rabatt').value||+$('express').value);update();if(typeof pRender==='function')pRender();
+    $('disc').open=!!(+$('rabatt').value||+$('express').value||$('planOpt').value);update();if(typeof pRender==='function')pRender();
   }finally{silent=false}
 }
 async function archReq(body){
@@ -455,7 +455,7 @@ $('copy').onclick=async()=>{
    `Kunde: ${$('kunde').value||'–'}${$('kontakt').value?' ('+$('kontakt').value+')':''}${$('telefon').value?' · Tel. '+$('telefon').value:''}`,
    `Anlass: ${$('art').value} · ${dateTxt()} · ${$('ort').value||'Ort offen'}`,'',
    ...r.sel.flatMap(parts).map(p=>`• ${p.name} – ${p.qty} (${p.calc}): ${p.free?'kostenlos':money(p.amt)}${p.note?` _(${p.note})_`:''}`),'',
-   `Leistungen: ${money(r.serv)}`,`Planungspauschale (${pc(r.pP)} %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`,
+   `Leistungen: ${money(r.serv)}`,...(r.plan?[`Planungspauschale (${pc(r.pP)} %): +${money(r.plan)}`,`Zwischensumme: ${money(r.sub)}`]:[]),
    r.krab?`Stammkundenrabatt (${pc(r.kP)} %): −${money(r.krab)}`:null,
    r.rab?`Rabatt (${num('rabatt')} %): −${money(r.rab)}`:null,
    r.exp?`Express-Zuschlag (${num('express')} %): +${money(r.exp)}`:null,
@@ -539,7 +539,7 @@ function buildPdf(){
   if(y>215){doc.addPage();y=30}
   const sx=112,row=(l,v,b)=>{doc.setFont('helvetica',b?'bold':'normal');T(l,sx,y);T(v,W-M-3,y,{align:'right'});y+=6};
   doc.setFontSize(10);doc.setTextColor(...INK);
-  row('Summe Leistungen',pm(r.serv));row(`Planungspauschale (${pc(r.pP)} %)`,'+ '+pm(r.plan));row('Zwischensumme',pm(r.sub),true);
+  row('Summe Leistungen',pm(r.serv));if(r.plan){row(`Planungspauschale (${pc(r.pP)} %)`,'+ '+pm(r.plan));row('Zwischensumme',pm(r.sub),true)}
   if(r.krab)row(`Stammkundenrabatt (${pc(r.kP)} %)`,'- '+pm(r.krab));
   if(r.rab)row(`Rabatt (${num('rabatt')} %)`,'- '+pm(r.rab));
   if(r.exp)row(`Express-Zuschlag (${num('express')} %)`,'+ '+pm(r.exp));
