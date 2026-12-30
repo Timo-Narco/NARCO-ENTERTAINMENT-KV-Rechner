@@ -37,7 +37,7 @@ const norm=x=>({p1:0,fa:0,fp:0,max:0,ex:[],note:'',c:'Sonstiges',u:'st',p:0,...x
 const fresh=()=>DEF.map((x,i)=>norm({...x,id:'d'+i}));
 const items=fresh();
 const CUSTCAT='Sonderleistung';
-let qty=load('narco3-qty',{}), exOn=load('narco4-exon',{}), exQ=load('narco4-exq',{}), customs=load('narco4-cust',[]), filter='Alle';
+let qty=load('narco3-qty',{}), exOn=load('narco4-exon',{}), exQ=load('narco4-exq',{}), customs=load('narco4-cust',[]), gratis=load('narco8-gratis',{}), filter='Alle';
 const MA=[['Timo Hoffmann','(5) 656-6349'],['Tyson Smoke','(8) 0561048'],['Natalie Berger','(6) 3698943'],['Eddy Stein','(9) 0330916'],['Chris Grimm','(9) 8193632'],['Svetlana Smirnov','(9) 1370392'],['Valentina Morreti','(9) 5931928'],['Antonia Kwiatkowska','(5) 4958777'],['Ricardo Cruz','(9) 7854234'],['Luciano Delmaro','(6) 7696941'],['Nadja Winter','(9) 2935998']];
 $('bearb').insertAdjacentHTML('beforeend',MA.slice().sort((a,b)=>a[0].localeCompare(b[0],'de')).map(m=>`<option value="${esc(m[0])}">${esc(m[0])}</option>`).join(''));
 const maTel=()=>(MA.find(m=>m[0]===$('bearb').value)||[])[1]||'';
@@ -60,7 +60,9 @@ let kd=null; /* ausgewählter Stammkunde */
 const spOf=it=>kd&&!it.cust&&kd.sp&&kd.sp[it.n]>0?kd.sp[it.n]:0;
 const isFix=it=>!spOf(it)&&it.fa>0&&it.fp>0&&q(it)>=it.fa;
 const baseCost=it=>{const n=q(it);if(!n)return 0;if(it.cust)return n*it.p;if(it.u==='tg')return n*(spOf(it)||it.p)/7;if(spOf(it))return n*spOf(it);if(isFix(it))return it.fp;return it.p1>0?it.p1+(n-1)*it.p:n*it.p};
-const lineTotal=it=>baseCost(it)+(it.ex||[]).reduce((s,x)=>s+exCost(it,x),0);
+const regTotal=it=>baseCost(it)+(it.ex||[]).reduce((s,x)=>s+exCost(it,x),0);
+const isFree=it=>!it.cust&&!!gratis[it.id];
+const lineTotal=it=>isFree(it)?0:regTotal(it);
 const wTxt=n=>{const w=Math.floor(n/7),d=n%7;return [w?w+(w>1?' Wochen':' Woche'):'',d?d+(d>1?' Tage':' Tag'):''].filter(Boolean).join(' + ')};
 const priceTxt=it=>it.u==='tg'?`${money(spOf(it)||it.p)} pro Woche${spOf(it)?' (Sonderpreis)':''}<br><i>Tageweise buchbar: ${money((spOf(it)||it.p)/7)} pro Tag</i>`:spOf(it)?`<i>★ Sonderpreis ${money(spOf(it))} ${UN[it.u][0]}</i><br><s>${money(it.p1||it.p)}</s> regulär`:(it.p1>0?`${money(it.p1)} für die 1. ${UN[it.u][2]}, jede weitere ${money(it.p)}`:`${money(it.p)} ${UN[it.u][0]}`)+(it.fa?`<br><i>Ab ${it.fa} ${UN[it.u][1]}: Festpreis ${money(it.fp)} für den ganzen Abend</i>`:'');
 const calcTxt=it=>{const n=q(it);if(it.u==='tg'){const P=spOf(it)||it.p;return n%7===0?`${n/7} × ${money(P)} pro Woche`:`${n} Tage × ${money(P/7)} (anteilig von ${money(P)} pro Woche)`}if(spOf(it))return `${n} × ${money(spOf(it))} (Sonderpreis)`;if(isFix(it))return `Festpreis ganzer Abend (ab ${it.fa} ${UN[it.u][1]})`;return it.p1>0&&n>1?`1. ${UN[it.u][2]} ${money(it.p1)} + ${n-1} × ${money(it.p)}`:it.p1>0?money(it.p1):`${n} × ${money(it.p)}`};
@@ -68,7 +70,8 @@ const qText=it=>it.u==='tg'?`${q(it)} ${q(it)===1?'Tag':'Tage'}${q(it)>=7?' ('+w
 const parts=it=>{
   if(it.cust)return [{id:it.id,cust:1,free:!(it.p>0),name:it.n,qty:`${it.qn} Stk.`,calc:it.p>0?`${it.qn} × ${money(it.p)}`:'kostenlos',amt:baseCost(it),note:'Sonderleistung'}];
   const n=q(it),r=[{id:it.id,name:it.n+(isFix(it)?' (Festpreis)':''),qty:isFix(it)?'ganzer Abend':qText(it),calc:calcTxt(it),amt:baseCost(it),note:it.note}];
-  it.ex.forEach(x=>{const h=exH(it,x);if(exAct(it,x)&&h>0)r.push({id:it.id,sub:1,name:`${x.n} für ${it.n}`,qty:`${h} Std.`,calc:`${h} × ${money(x.p)}`,amt:exCost(it,x),note:''})});return r};
+  it.ex.forEach(x=>{const h=exH(it,x);if(exAct(it,x)&&h>0)r.push({id:it.id,sub:1,name:`${x.n} für ${it.n}`,qty:`${h} Std.`,calc:`${h} × ${money(x.p)}`,amt:exCost(it,x),note:''})});
+  if(isFree(it))r.forEach(p=>{p.calc=`kostenlos (regulär ${money(p.amt)})`;p.amt=0;p.free=1});return r};
 const clampQ=(it,v)=>{v=Math.max(0,Math.floor(v)||0);return it.max?Math.min(it.max,v):v};
 
 function renderChips(){
@@ -102,7 +105,8 @@ function renderList(){
     const fixNote=isFix(it)?`<div class="fix">★ Festpreis aktiv – ganzer Abend</div>`:(it.fa&&n?`<div class="xs">Ab ${it.fa} ${UN[it.u][1]} gilt der Festpreis.</div>`:'');
     const act=n?`${fixNote}<div class="step"><button type="button" data-d="-1" aria-label="${esc(it.n)} weniger">−</button><output>${it.u==='tg'?n+(n===1?' Tag':' Tage'):n+' '+UN[it.u][1]}</output><button type="button" data-d="1" aria-label="${esc(it.n)} mehr">+</button></div>
       ${it.ex.map(x=>extraHtml(it,x)).join('')}
-      <div class="amt"><span>Summe</span><span>${money(lineTotal(it))}</span></div>`
+      <label class="sw gfree"><input type="checkbox" data-free${isFree(it)?' checked':''}> Gratis – kostenlos für den Kunden</label>
+      <div class="amt"><span>Summe</span><span>${isFree(it)?`<s class="reg">${money(regTotal(it))}</s> kostenlos`:money(lineTotal(it))}</span></div>`
       :`<button type="button" class="gold" data-d="1">+ Hinzufügen</button>`;
     return `<div class="card${n?' on':''}" data-id="${esc(it.id)}"><div class="t">${esc(it.n)}</div><div class="pr">${priceTxt(it)}</div>${availHtml(it)}
       <div class="meta">${meta.join('<br>')}${it.note?`${meta.length?'<br>':''}<i>${esc(it.note)}</i>`:''}</div><div class="act">${act}</div></div>`}).join('')+'</div>').join('')
@@ -154,7 +158,7 @@ function availHtml(it){
 }
 const kuerzel=()=>($('kunde').value.trim().replace(/\s/g,'').slice(0,3)||'XXX').toUpperCase();
 function nr(){return curNr||'Neues Angebot'}
-const snapKey=()=>{const f={};fields.forEach(k=>f[k]=$(k).value);return JSON.stringify({f,qty,exOn,exQ,customs,prot,kd:kd?kd.id:null})};
+const snapKey=()=>{const f={};fields.forEach(k=>f[k]=$(k).value);return JSON.stringify({f,qty,exOn,exQ,customs,prot,gratis,kd:kd?kd.id:null})};
 const isDirty=()=>!!curNr&&snapKey()!==savedHash;
 function setSaved(n){curNr=n;savedHash=n?snapKey():'';save('narco6-nr',curNr);save('narco6-hash',savedHash);renderQuote()}
 
@@ -176,7 +180,7 @@ function renderQuote(){
   const miss=[];if(!r.sel.length)miss.push('mindestens eine Leistung');if(!$('kunde').value.trim())miss.push('den Kundennamen');
   $('miss').hidden=!miss.length;$('miss').textContent=miss.length?'Für das PDF fehlt noch: '+miss.join(' und ')+'.':'';
 }
-function persist(){save('narco3-qty',qty);save('narco4-exon',exOn);save('narco4-exq',exQ);save('narco4-cust',customs);save('narco7-prot',prot);const f={};fields.forEach(k=>f[k]=$(k).value);save('narco3-form',f)}
+function persist(){save('narco3-qty',qty);save('narco4-exon',exOn);save('narco4-exq',exQ);save('narco4-cust',customs);save('narco7-prot',prot);save('narco8-gratis',gratis);const f={};fields.forEach(k=>f[k]=$(k).value);save('narco3-form',f)}
 function update(){renderList();renderQuote();persist()}
 const dropEx=it=>it.ex.forEach(x=>{delete exQ[K(it,x)];delete exOn[K(it,x)]});
 function removeCustom(id){customs=customs.filter(c=>c.id!==id);update()}
@@ -195,20 +199,21 @@ $('list').addEventListener('click',e=>{
   if(it.max&&q(it)+d>it.max){toast(`Maximal ${it.max} ${UN[it.u][1]} möglich`);return}
   const old=q(it);qty[it.id]=clampQ(it,(!old&&d>0&&it.start)?it.start:q(it)+d);
   it.ex.forEach(x=>{if(exQ[K(it,x)]==null||exQ[K(it,x)]===old)delete exQ[K(it,x)]});
-  if(!qty[it.id]){delete qty[it.id];dropEx(it)}update();
+  if(!qty[it.id]){delete qty[it.id];(dropEx(it),delete gratis[it.id])}update();
   if(d>0&&q(it)===1)toast(`${it.n} hinzugefügt ✓`);
 });
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.cf')){e.preventDefault();$('cAdd').click()}});
 $('list').addEventListener('change',e=>{
+  if(e.target.hasAttribute('data-free')){const id=e.target.closest('[data-id]').dataset.id;if(e.target.checked)gratis[id]=1;else delete gratis[id];update();if(e.target.checked)toast('Als kostenlos markiert');return}
   if(!e.target.hasAttribute('data-exon'))return;const it=items.find(i=>i.id===e.target.closest('[data-id]').dataset.id);
   const x=it.ex.find(y=>y.k===e.target.closest('[data-k]').dataset.k);exOn[K(it,x)]=e.target.checked;update();
 });
-$('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const it=items.find(i=>i.id===b.dataset.rm);delete qty[it.id];dropEx(it);update();return}
+$('lines').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const it=items.find(i=>i.id===b.dataset.rm);delete qty[it.id];(dropEx(it),delete gratis[it.id]);update();return}
   const c=e.target.closest('[data-crm]');if(c)removeCustom(c.dataset.crm)});
 fields.forEach(k=>$(k).addEventListener('input',()=>{if(k==='datum')renderList();renderQuote();persist()}));
 $('clear').onclick=()=>{
   if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Wirklich alles leeren? Nochmal tippen';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen'},3500);return}
-  setSaved('');qty={};exOn={};exQ={};customs=[];prot=[];$('pEd').innerHTML='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;$('planOpt').value='';
+  setSaved('');qty={};exOn={};exQ={};customs=[];gratis={};prot=[];$('pEd').innerHTML='';kd=null;save('narco5-kd','');kRenderSel();['kunde','kontakt','telefon','datum','ort'].forEach(k=>$(k).value='');$('rabatt').value=0;$('express').value=0;$('planOpt').value='';
   $('clear').dataset.sure='';$('clear').textContent='Neues Angebot beginnen';update();pRender();toast('Neues Angebot – alles geleert');window.scrollTo({top:0,behavior:'smooth'})};
 $('toQuote').onclick=()=>$('quote').scrollIntoView({behavior:'smooth'});
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
@@ -317,11 +322,11 @@ kLoad();
 /* ---------- Angebotsarchiv ---------- */
 let ARCH_API=/^https?:$/.test(location.protocol)&&!/(^|\.)claude|usercontent|github\.io$|^127\.|^localhost$/.test(location.hostname)?'/api/angebote':'';
 const today=()=>{const n=new Date();return ''+n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0')};
-function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,prot,kd}}
+function snapshot(){const f={};fields.forEach(k=>f[k]=$(k).value);return {f,qty,exOn,exQ,customs,prot,gratis,kd}}
 function restore(st){
   silent=true;try{
     fields.forEach(k=>{if(!$(k))return;const v=st.f?st.f[k]:null;if(v!=null)$(k).value=k==='datum'?normDT(v):v;else if(k==='planOpt')$(k).value=''});maShow();
-    qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];prot=Array.isArray(st.prot)?st.prot:[];
+    qty=st.qty||{};exOn=st.exOn||{};exQ=st.exQ||{};customs=st.customs||[];gratis=st.gratis||{};prot=Array.isArray(st.prot)?st.prot:[];
     kd=st.kd?(kunden.find(x=>x.id===st.kd.id)||kNorm(st.kd)):null;save('narco5-kd',kd?kd.id:'');kRenderSel();
     $('disc').open=!!(+$('rabatt').value||+$('express').value||$('planOpt').value);update();if(typeof pRender==='function')pRender();
   }finally{silent=false}

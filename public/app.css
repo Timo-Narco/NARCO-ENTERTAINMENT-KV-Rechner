@@ -175,3 +175,6 @@ textarea:focus{outline:3px solid var(--gold);outline-offset:1px}
 .dbtns .left{margin-right:auto}
 .err{color:#c0264b;font-size:14px;font-weight:700}
 @media(max-width:600px){.sprow{grid-template-columns:minmax(0,1fr) 110px 44px}}
+
+.gfree{font-weight:500;border-top:1px dashed var(--line);padding-top:6px;margin-top:2px}
+.amt s.reg{color:var(--mute);font-weight:400;margin-right:6px}
